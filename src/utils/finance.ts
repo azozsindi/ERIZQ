@@ -1,3 +1,4 @@
+import { Timestamp } from 'firebase/firestore';
 import { AuditAction, CalculatedFinancials, ReportStatus, UserRole } from '../types/erizq';
 
 export const RIYADH_TIMEZONE = 'Asia/Riyadh';
@@ -45,9 +46,16 @@ export function formatArabicDate(isoDate: string): string {
   }).format(dt);
 }
 
-export function formatRiyadhDateTime(ts?: Date | string | null): string {
+export function formatRiyadhDateTime(ts?: Timestamp | Date | string | null): string {
   if (!ts) return '—';
-  const dateObj = ts instanceof Date ? ts : new Date(ts);
+  let dateObj: Date;
+  if (ts instanceof Timestamp) {
+    dateObj = ts.toDate();
+  } else if (ts instanceof Date) {
+    dateObj = ts;
+  } else {
+    dateObj = new Date(ts);
+  }
   if (Number.isNaN(dateObj.getTime())) return '—';
   return new Intl.DateTimeFormat('ar-SA', {
     timeZone: RIYADH_TIMEZONE,
@@ -59,9 +67,16 @@ export function formatRiyadhDateTime(ts?: Date | string | null): string {
   }).format(dateObj);
 }
 
-export function formatRiyadhTimeOnly(ts?: Date | string | null): string {
+export function formatRiyadhTimeOnly(ts?: Timestamp | Date | string | null): string {
   if (!ts) return '—';
-  const dateObj = ts instanceof Date ? ts : new Date(ts);
+  let dateObj: Date;
+  if (ts instanceof Timestamp) {
+    dateObj = ts.toDate();
+  } else if (ts instanceof Date) {
+    dateObj = ts;
+  } else {
+    dateObj = new Date(ts);
+  }
   if (Number.isNaN(dateObj.getTime())) return '—';
   return new Intl.DateTimeFormat('ar-SA', {
     timeZone: RIYADH_TIMEZONE,
@@ -128,6 +143,10 @@ export function formatSARFromHalalas(halalas: number, showCurrency = true): stri
   return formatSAR((halalas || 0) / 100, showCurrency);
 }
 
+export function toEmailKey(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
 export function sanitizeId(input: string): string {
   return input
     .trim()
@@ -144,9 +163,9 @@ export function generateRecordId(prefix: string): string {
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  admin: 'مدير النظام',
-  branch_manager: 'مدير فرع',
-  employee: 'موظف فرع',
+  admin: 'المدير',
+  branch: 'موظف الفرع',
+  employee: 'الموظف',
 };
 
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {

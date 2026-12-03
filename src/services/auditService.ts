@@ -1,29 +1,87 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
 import { AuditAction, AuditLog } from '../types/erizq';
-import { apiGetJson } from './apiClient';
+import { generateRecordId } from '../utils/finance';
+import { db } from './firebase';
+import { handleFirestoreError, OperationType } from './firestoreError';
+
+export interface CreateAuditInput {
+  action: AuditAction;
+  actorId: string;
+  actorName: string;
+  branchId?: string;
+  branchName?: string;
+  reportId?: string;
+  previousValues?: Record<string, unknown>;
+  newValues?: Record<string, unknown>;
+  reason?: string;
+}
+
+export async function createAuditLog(input: CreateAuditInput): Promise<void> {
+  const auditId = generateRecordId('aud');
+  const path = `auditLogs/${auditId}`;
+  try {
+    await setDoc(doc(db, 'auditLogs', auditId), {
+      auditId,
+      action: input.action,
+      actorId: input.actorId,
+      actorName: input.actorName.slice(0, 120),
+      branchId: (input.branchId || '').slice(0, 128),
+      branchName: (input.branchName || '').slice(0, 120),
+      reportId: (input.reportId || '').slice(0, 128),
+      previousValues: input.previousValues || {},
+      newValues: input.newValues || {},
+      reason: (input.reason || '').slice(0, 500),
+      timestamp: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
 
 export async function fetchAuditLogs(options?: {
   action?: AuditAction | 'all';
   maxResults?: number;
 }): Promise<AuditLog[]> {
-  const params = new URLSearchParams();
-  if (options?.action && options.action !== 'all') {
-    params.set('action', options.action);
+  const path = 'auditLogs';
+  try {
+    const constraints = [];
+    if (options?.action && options.action !== 'all') {
+      constraints.push(where('action', '==', options.action));
+    }
+    constraints.push(orderBy('timestamp', 'desc'));
+    constraints.push(limit(options?.maxResults ?? 250));
+
+    const q = query(collection(db, path), ...constraints);
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as AuditLog);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
-  if (options?.maxResults) {
-    params.set('limit', String(options.maxResults));
-  }
-  const qs = params.toString();
-  const data = await apiGetJson<{ logs: AuditLog[] }>(`/api/audit-logs${qs ? `?${qs}` : ''}`);
-  return data.logs;
 }
 
 export async function fetchAuditLogsForReport(reportId: string): Promise<AuditLog[]> {
+  const path = 'auditLogs';
   try {
-    const params = new URLSearchParams({ reportId, limit: '50' });
-    const data = await apiGetJson<{ logs: AuditLog[] }>(`/api/audit-logs?${params.toString()}`);
-    return data.logs;
+    const q = query(
+      collection(db, path),
+      where('reportId', '==', reportId),
+      orderBy('timestamp', 'desc'),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as AuditLog);
   } catch {
-    // Non-admins do not have access to global audit logs; return empty gracefully in report detail view
+    // Non-admins cannot read global auditLogs; return empty gracefully for report detail view
     return [];
   }
 }

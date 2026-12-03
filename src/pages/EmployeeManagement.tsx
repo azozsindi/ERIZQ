@@ -3,9 +3,11 @@ import {
   Edit3,
   KeyRound,
   Lock,
+  Power,
   UserPlus,
   X,
 } from 'lucide-react';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ActiveStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -49,6 +51,9 @@ export function EmployeeManagement() {
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null);
   const [newPassword, setNewPassword] = useState('');
 
+  // Quick activate/deactivate confirmation
+  const [statusTarget, setStatusTarget] = useState<UserProfile | null>(null);
+
   const loadData = async () => {
     if (!profile) return;
     setLoading(true);
@@ -80,7 +85,7 @@ export function EmployeeManagement() {
 
     const selectedBranch = branches.find((b) => b.branchId === branchId);
     if (role !== 'admin' && !selectedBranch) {
-      notify('warning', 'اختر الفرع أولاً', 'يجب ربط الموظف أو مدير الفرع بفرع نشط.');
+      notify('warning', 'اختر الفرع أولاً', 'يجب ربط الموظف أو موظف الفرع بفرع نشط.');
       return;
     }
 
@@ -153,6 +158,37 @@ export function EmployeeManagement() {
     }
   };
 
+  const handleConfirmStatusToggle = async () => {
+    if (!profile || !statusTarget || busy) return;
+    const nextStatus: AccountStatus = statusTarget.accountStatus === 'active' ? 'inactive' : 'active';
+    setBusy(true);
+    try {
+      await updateEmployeeProfile(
+        statusTarget,
+        {
+          fullName: statusTarget.fullName,
+          username: statusTarget.username,
+          role: statusTarget.role,
+          branchId: statusTarget.branchId,
+          branchName: statusTarget.branchName,
+          accountStatus: nextStatus,
+        },
+        profile,
+      );
+      notify(
+        'success',
+        nextStatus === 'active' ? 'تمت إعادة تفعيل الحساب بنجاح' : 'تم تعطيل الحساب بنجاح',
+        `حساب @${statusTarget.username}`,
+      );
+      setStatusTarget(null);
+      await loadData();
+    } catch (err) {
+      notify('error', 'فشل تغيير حالة الحساب', parseArabicError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetTarget || busy) return;
@@ -200,7 +236,7 @@ export function EmployeeManagement() {
           <h3 className="text-sm font-bold text-[#1E2923]">الحسابات المسجّلة</h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-right text-xs">
+          <table className="w-full min-w-[880px] text-right text-xs">
             <thead>
               <tr className="border-b border-[#E2E8E4] bg-[#F5F7F5] text-[#64746C]">
                 <th className="px-4 py-3 font-semibold">الاسم الكامل</th>
@@ -226,46 +262,63 @@ export function EmployeeManagement() {
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => (
-                  <tr key={emp.uid} className="hover:bg-[#F5F7F5]/70">
-                    <td className="px-4 py-3 font-semibold text-[#1E2923]">{emp.fullName}</td>
-                    <td className="px-3 py-3 font-mono text-[#1E2923]" dir="ltr">
-                      @{emp.username}
-                    </td>
-                    <td className="px-3 py-3 font-medium text-[#123D2C]">{ROLE_LABELS[emp.role]}</td>
-                    <td className="px-3 py-3 text-[#1E2923]">{emp.branchName || 'الإدارة العامة'}</td>
-                    <td className="px-3 py-3">
-                      <ActiveStatusText status={emp.accountStatus} />
-                    </td>
-                    <td className="px-3 py-3 font-mono text-[#64746C]">
-                      {formatRiyadhDateTime(emp.lastLoginAt || emp.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(emp)}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#E2E8E4] px-2.5 py-1 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>تعديل</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTarget(emp);
-                            setNewPassword('');
-                          }}
-                          title="تعيين كلمة مرور جديدة للموظف"
-                          className="inline-flex items-center gap-1 rounded-md border border-[#E2E8E4] px-2.5 py-1 text-xs font-medium text-[#1D5B40] hover:bg-[#F5F7F5]"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          <span>تغيير كلمة المرور</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                employees.map((emp) => {
+                  const isSelf = emp.uid === profile?.uid;
+                  return (
+                    <tr key={emp.uid} className="hover:bg-[#F5F7F5]/70">
+                      <td className="px-4 py-3 font-semibold text-[#1E2923]">{emp.fullName}</td>
+                      <td className="px-3 py-3 font-mono text-[#1E2923]" dir="ltr">
+                        @{emp.username}
+                      </td>
+                      <td className="px-3 py-3 font-medium text-[#123D2C]">{ROLE_LABELS[emp.role]}</td>
+                      <td className="px-3 py-3 text-[#1E2923]">{emp.branchName || 'الإدارة العامة'}</td>
+                      <td className="px-3 py-3">
+                        <ActiveStatusText status={emp.accountStatus} />
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[#64746C]">
+                        {formatRiyadhDateTime(emp.lastLoginAt || emp.createdAt)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(emp)}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E2E8E4] px-2.5 py-1 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>تعديل</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(emp);
+                              setNewPassword('');
+                            }}
+                            title="تعيين كلمة مرور جديدة للموظف"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E2E8E4] px-2.5 py-1 text-xs font-medium text-[#1D5B40] hover:bg-[#F5F7F5]"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            <span>كلمة المرور</span>
+                          </button>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => setStatusTarget(emp)}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium ${
+                                emp.accountStatus === 'active'
+                                  ? 'border-[#DC3545]/30 text-[#DC3545] hover:bg-[#DC3545]/5'
+                                  : 'border-[#198754]/30 text-[#198754] hover:bg-[#198754]/5'
+                              }`}
+                            >
+                              <Power className="h-3.5 w-3.5" />
+                              <span>{emp.accountStatus === 'active' ? 'تعطيل' : 'تفعيل'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -318,7 +371,7 @@ export function EmployeeManagement() {
                   maxLength={60}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="ahmad.otaibi"
+                  placeholder="branch01"
                   className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
                 />
               </div>
@@ -349,9 +402,9 @@ export function EmployeeManagement() {
                   onChange={(e) => setRole(e.target.value as UserRole)}
                   className="w-full rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
                 >
-                  <option value="employee">موظف فرع</option>
-                  <option value="branch_manager">مدير فرع</option>
-                  <option value="admin">مدير النظام</option>
+                  <option value="employee">الموظف (employee)</option>
+                  <option value="branch">موظف الفرع (branch)</option>
+                  <option value="admin">المدير (admin)</option>
                 </select>
               </div>
               {role !== 'admin' && (
@@ -451,9 +504,9 @@ export function EmployeeManagement() {
                   onChange={(e) => setEditRole(e.target.value as UserRole)}
                   className="w-full rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-sm text-[#1E2923] disabled:bg-[#F5F7F5]"
                 >
-                  <option value="employee">موظف فرع</option>
-                  <option value="branch_manager">مدير فرع</option>
-                  <option value="admin">مدير النظام</option>
+                  <option value="employee">الموظف (employee)</option>
+                  <option value="branch">موظف الفرع (branch)</option>
+                  <option value="admin">المدير (admin)</option>
                 </select>
               </div>
               <div>
@@ -537,7 +590,7 @@ export function EmployeeManagement() {
               <span className="font-mono" dir="ltr">
                 @{resetTarget.username}
               </span>
-              ).
+              ). سيتم إنهاء الجلسات النشطة الحالية فوراً.
             </p>
 
             <div>
@@ -576,6 +629,22 @@ export function EmployeeManagement() {
           </form>
         </div>
       )}
+
+      {/* Quick Activate/Deactivate Confirm Dialog */}
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        title={statusTarget?.accountStatus === 'active' ? 'تأكيد تعطيل الحساب' : 'تأكيد إعادة تفعيل الحساب'}
+        description={
+          statusTarget?.accountStatus === 'active'
+            ? `سيتم تعطيل حساب "${statusTarget.fullName}" (@${statusTarget.username}) فوراً وإيقاف تسجيل دخوله عبر Firebase Authentication.`
+            : `سيتم إعادة تفعيل حساب "${statusTarget?.fullName}" (@${statusTarget?.username}) ليتمكن من تسجيل الدخول مجدداً.`
+        }
+        confirmLabel={statusTarget?.accountStatus === 'active' ? 'تعطيل الحساب' : 'إعادة التفعيل'}
+        variant={statusTarget?.accountStatus === 'active' ? 'danger' : 'primary'}
+        loading={busy}
+        onConfirm={() => void handleConfirmStatusToggle()}
+        onCancel={() => setStatusTarget(null)}
+      />
     </div>
   );
 }

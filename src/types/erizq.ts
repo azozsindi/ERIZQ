@@ -1,4 +1,6 @@
-export type UserRole = 'admin' | 'branch_manager' | 'employee';
+import { Timestamp } from 'firebase/firestore';
+
+export type UserRole = 'admin' | 'branch' | 'employee';
 export type AccountStatus = 'active' | 'inactive';
 export type BranchStatus = 'active' | 'inactive';
 export type ReportStatus = 'submitted' | 'pending_approval' | 'needs_amendment' | 'approved';
@@ -27,9 +29,9 @@ export interface UserProfile {
   branchName: string;
   role: UserRole;
   accountStatus: AccountStatus;
-  createdAt: string;
-  updatedAt: string;
-  lastLoginAt?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  lastLoginAt?: Timestamp;
 }
 
 export interface Branch {
@@ -41,8 +43,8 @@ export interface Branch {
   managerName: string;
   status: BranchStatus;
   operatingDays: number[]; // 0=Sun .. 6=Sat
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface FinancialSnapshot {
@@ -90,9 +92,9 @@ export interface DailyReport {
   amendmentReason: string;
   originalValues: FinancialSnapshot;
   pendingAmendment?: FinancialSnapshot | null;
-  createdAt: string;
-  submittedAt: string;
-  updatedAt: string;
+  createdAt: Timestamp;
+  submittedAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface AuditLog {
@@ -106,7 +108,7 @@ export interface AuditLog {
   previousValues: Record<string, unknown>;
   newValues: Record<string, unknown>;
   reason: string;
-  timestamp: string;
+  timestamp: Timestamp;
 }
 
 export interface AppNotification {
@@ -117,7 +119,7 @@ export interface AppNotification {
   type: 'report' | 'amendment' | 'missing' | 'system';
   read: boolean;
   link: string;
-  createdAt: string;
+  createdAt: Timestamp;
 }
 
 export interface SystemSettings {
@@ -129,7 +131,7 @@ export interface SystemSettings {
   requireNotesOnDepositDiff: boolean;
   depositDiffThresholdHalalas: number;
   defaultOperatingDays: number[];
-  updatedAt: string;
+  updatedAt: Timestamp;
 }
 
 export interface CalculatedFinancials {

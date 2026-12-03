@@ -42,7 +42,7 @@ export default function App() {
 
               <Route
                 element={
-                  <ProtectedRoute allowedRoles={['admin', 'branch_manager', 'employee']}>
+                  <ProtectedRoute allowedRoles={['admin', 'branch', 'employee']}>
                     <AppLayout />
                   </ProtectedRoute>
                 }
@@ -50,7 +50,7 @@ export default function App() {
                 <Route
                   path="/dashboard"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
                       <Dashboard />
                     </ProtectedRoute>
                   }
@@ -58,7 +58,7 @@ export default function App() {
                 <Route
                   path="/reports"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
                       <DailyReports />
                     </ProtectedRoute>
                   }
@@ -66,7 +66,7 @@ export default function App() {
                 <Route
                   path="/reports/:reportId"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager', 'employee']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch', 'employee']}>
                       <ReportDetail />
                     </ProtectedRoute>
                   }
@@ -74,7 +74,7 @@ export default function App() {
                 <Route
                   path="/submit-report"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager', 'employee']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch', 'employee']}>
                       <SubmitReport />
                     </ProtectedRoute>
                   }
@@ -98,7 +98,7 @@ export default function App() {
                 <Route
                   path="/monthly-reports"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
                       <MonthlyReports />
                     </ProtectedRoute>
                   }
@@ -106,7 +106,7 @@ export default function App() {
                 <Route
                   path="/analytics"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch_manager']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
                       <FinancialAnalysis />
                     </ProtectedRoute>
                   }

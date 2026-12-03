@@ -1,16 +1,45 @@
-import { Branch, DailyReport, UserProfile } from '../types/erizq';
-import { apiGetJson, apiPostJson } from './apiClient';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  Branch,
+  CalculatedFinancials,
+  DailyReport,
+  FinancialSnapshot,
+  ReportStatus,
+  UserProfile,
+} from '../types/erizq';
+import {
+  calculateFinancialsFromHalalas,
+  generateRecordId,
+  getRiyadhTodayIso,
+  parseMoneyToHalalas,
+} from '../utils/finance';
+import { apiPostJson } from './apiClient';
+import { createAuditLog } from './auditService';
+import { db } from './firebase';
+import { handleFirestoreError, OperationType } from './firestoreError';
 
 export function buildReportId(branchId: string, reportDate: string): string {
   return `${branchId}_${reportDate}`;
 }
 
 export async function checkDuplicateReport(branchId: string, reportDate: string): Promise<boolean> {
-  if (!branchId || !reportDate) return false;
+  const reportId = buildReportId(branchId, reportDate);
   try {
-    const params = new URLSearchParams({ branchId, reportDate });
-    const data = await apiGetJson<{ exists: boolean }>(`/api/reports/check-duplicate?${params.toString()}`);
-    return data.exists;
+    const snap = await getDoc(doc(db, 'dailyReports', reportId));
+    return snap.exists();
   } catch {
     return false;
   }
@@ -26,46 +55,202 @@ export interface SubmitDailyReportInput {
   notes: string;
 }
 
+interface ServerValidationResponse extends CalculatedFinancials {
+  valid: boolean;
+  reportDate: string;
+  reportMonth: string;
+  reportYear: number;
+  notes: string;
+}
+
 export async function submitDailyReport(
   input: SubmitDailyReportInput,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<DailyReport> {
-  const data = await apiPostJson<{ report: DailyReport }>('/api/reports', {
-    reportDate: input.reportDate,
+  // Authoritative server-side financial validation (bound to erizq-9de0c token)
+  let validated: ServerValidationResponse;
+  try {
+    validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
+      reportDate: input.reportDate,
+      cash: input.cash,
+      card: input.card,
+      expenses: input.expenses,
+      deposit: input.deposit,
+      notes: input.notes,
+    });
+  } catch (err) {
+    if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+      throw err;
+    }
+    const today = getRiyadhTodayIso();
+    if (input.reportDate > today) {
+      throw new Error('لا يمكن إرسال تقرير مبيعات لتاريخ مستقبلي.');
+    }
+    const calc = calculateFinancialsFromHalalas(
+      parseMoneyToHalalas(input.cash),
+      parseMoneyToHalalas(input.card),
+      parseMoneyToHalalas(input.expenses),
+      parseMoneyToHalalas(input.deposit),
+    );
+    validated = {
+      valid: true,
+      reportDate: input.reportDate,
+      reportMonth: input.reportDate.slice(0, 7),
+      reportYear: Number(input.reportDate.slice(0, 4)),
+      ...calc,
+      notes: input.notes.trim().slice(0, 1000),
+    };
+  }
+
+  const reportId = buildReportId(input.branch.branchId, validated.reportDate);
+  const reportRef = doc(db, 'dailyReports', reportId);
+
+  const originalValues: FinancialSnapshot = {
+    cashHalalas: validated.cashHalalas,
+    cardHalalas: validated.cardHalalas,
+    expensesHalalas: validated.expensesHalalas,
+    depositHalalas: validated.depositHalalas,
+    totalSalesHalalas: validated.totalSalesHalalas,
+    netSalesHalalas: validated.netSalesHalalas,
+    depositDifferenceHalalas: validated.depositDifferenceHalalas,
+    notes: validated.notes,
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(reportRef);
+      if (existingSnap.exists()) {
+        throw new Error('DUPLICATE_REPORT');
+      }
+
+      tx.set(reportRef, {
+        reportId,
+        reportDate: validated.reportDate,
+        reportMonth: validated.reportMonth,
+        reportYear: validated.reportYear,
+        branchId: input.branch.branchId,
+        branchName: input.branch.branchName,
+        branchManagerId: input.branch.managerId || '',
+        employeeId: actor.uid,
+        employeeName: actor.fullName,
+        cashHalalas: validated.cashHalalas,
+        cardHalalas: validated.cardHalalas,
+        expensesHalalas: validated.expensesHalalas,
+        depositHalalas: validated.depositHalalas,
+        totalSalesHalalas: validated.totalSalesHalalas,
+        netSalesHalalas: validated.netSalesHalalas,
+        depositDifferenceHalalas: validated.depositDifferenceHalalas,
+        cash: validated.cash,
+        card: validated.card,
+        expenses: validated.expenses,
+        deposit: validated.deposit,
+        totalSales: validated.totalSales,
+        netSales: validated.netSales,
+        depositDifference: validated.depositDifference,
+        notes: validated.notes,
+        status: 'submitted' as ReportStatus,
+        amendmentVersion: 0,
+        amendmentReason: '',
+        originalValues,
+        pendingAmendment: null,
+        createdAt: serverTimestamp(),
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'DUPLICATE_REPORT') {
+      throw new Error('DUPLICATE_REPORT');
+    }
+    handleFirestoreError(error, OperationType.CREATE, `dailyReports/${reportId}`);
+  }
+
+  await createAuditLog({
+    action: 'report_created',
+    actorId: actor.uid,
+    actorName: actor.fullName,
     branchId: input.branch.branchId,
-    cash: input.cash,
-    card: input.card,
-    expenses: input.expenses,
-    deposit: input.deposit,
-    notes: input.notes,
+    branchName: input.branch.branchName,
+    reportId,
+    newValues: {
+      reportDate: validated.reportDate,
+      cash: validated.cash,
+      card: validated.card,
+      expenses: validated.expenses,
+      deposit: validated.deposit,
+      totalSales: validated.totalSales,
+      netSales: validated.netSales,
+      depositDifference: validated.depositDifference,
+    },
+    reason: 'إرسال تقرير المبيعات اليومي',
   });
-  return data.report;
+
+  try {
+    const notifId = generateRecordId('ntf');
+    const hasDiff = validated.depositDifferenceHalalas !== 0;
+    await setDoc(doc(db, 'notifications', notifId), {
+      notificationId: notifId,
+      recipientId: 'admins',
+      title: hasDiff
+        ? `تقرير جديد بفرق إيداع — ${input.branch.branchName}`
+        : `تقرير مبيعات جديد — ${input.branch.branchName}`,
+      message: `أرسل ${actor.fullName} تقرير يوم ${validated.reportDate} بإجمالي مبيعات ${validated.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
+      type: 'report',
+      read: false,
+      link: `/reports/${reportId}`,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking notification
+  }
+
+  const savedSnap = await getDoc(reportRef);
+  if (!savedSnap.exists()) {
+    throw new Error('تم الحفظ ولكن تعذر استرجاع التقرير.');
+  }
+  return savedSnap.data() as DailyReport;
 }
 
 export async function fetchReportsForUser(
-  _profile: UserProfile,
+  profile: UserProfile,
   options?: { maxResults?: number },
 ): Promise<DailyReport[]> {
-  const params = new URLSearchParams();
-  if (options?.maxResults) {
-    params.set('limit', String(options.maxResults));
+  const path = 'dailyReports';
+  const maxItems = options?.maxResults ?? 500;
+  try {
+    let q;
+    if (profile.role === 'admin') {
+      q = query(collection(db, path), orderBy('reportDate', 'desc'), limit(maxItems));
+    } else if (profile.role === 'branch') {
+      if (!profile.branchId) return [];
+      q = query(
+        collection(db, path),
+        where('branchId', '==', profile.branchId),
+        orderBy('reportDate', 'desc'),
+        limit(maxItems),
+      );
+    } else {
+      q = query(
+        collection(db, path),
+        where('employeeId', '==', profile.uid),
+        orderBy('reportDate', 'desc'),
+        limit(maxItems),
+      );
+    }
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as DailyReport);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
-  const qs = params.toString();
-  const data = await apiGetJson<{ reports: DailyReport[] }>(`/api/reports${qs ? `?${qs}` : ''}`);
-  return data.reports;
 }
 
 export async function fetchReportById(reportId: string): Promise<DailyReport | null> {
+  const path = `dailyReports/${reportId}`;
   try {
-    const data = await apiGetJson<{ report: DailyReport }>(
-      `/api/reports/${encodeURIComponent(reportId)}`,
-    );
-    return data.report;
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('غير موجود')) {
-      return null;
-    }
-    throw err;
+    const snap = await getDoc(doc(db, 'dailyReports', reportId));
+    return snap.exists() ? (snap.data() as DailyReport) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
@@ -81,50 +266,284 @@ export interface AmendReportInput {
 export async function adminAmendReport(
   report: DailyReport,
   input: AmendReportInput,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<void> {
-  await apiPostJson<{ report: DailyReport }>(
-    `/api/reports/${encodeURIComponent(report.reportId)}/amend`,
-    input,
-  );
+  if (!input.reason.trim()) {
+    throw new Error('يجب إدخال سبب التعديل بشكل إلزامي.');
+  }
+  const validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
+    reportDate: report.reportDate,
+    cash: input.cash,
+    card: input.card,
+    expenses: input.expenses,
+    deposit: input.deposit,
+    notes: input.notes,
+  });
+
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      cashHalalas: validated.cashHalalas,
+      cardHalalas: validated.cardHalalas,
+      expensesHalalas: validated.expensesHalalas,
+      depositHalalas: validated.depositHalalas,
+      totalSalesHalalas: validated.totalSalesHalalas,
+      netSalesHalalas: validated.netSalesHalalas,
+      depositDifferenceHalalas: validated.depositDifferenceHalalas,
+      cash: validated.cash,
+      card: validated.card,
+      expenses: validated.expenses,
+      deposit: validated.deposit,
+      totalSales: validated.totalSales,
+      netSales: validated.netSales,
+      depositDifference: validated.depositDifference,
+      notes: validated.notes,
+      status: 'approved' as ReportStatus,
+      amendmentVersion: report.amendmentVersion + 1,
+      amendmentReason: input.reason.trim().slice(0, 500),
+      pendingAmendment: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  await createAuditLog({
+    action: 'report_amended',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: report.branchId,
+    branchName: report.branchName,
+    reportId: report.reportId,
+    previousValues: {
+      cash: report.cash,
+      card: report.card,
+      expenses: report.expenses,
+      deposit: report.deposit,
+      totalSales: report.totalSales,
+      netSales: report.netSales,
+      depositDifference: report.depositDifference,
+      notes: report.notes,
+    },
+    newValues: {
+      cash: validated.cash,
+      card: validated.card,
+      expenses: validated.expenses,
+      deposit: validated.deposit,
+      totalSales: validated.totalSales,
+      netSales: validated.netSales,
+      depositDifference: validated.depositDifference,
+      notes: validated.notes,
+    },
+    reason: input.reason.trim(),
+  });
 }
 
 export async function requestReportAmendment(
   report: DailyReport,
   input: AmendReportInput,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<void> {
-  await apiPostJson<{ ok: boolean }>(
-    `/api/reports/${encodeURIComponent(report.reportId)}/request-amendment`,
-    input,
+  if (!input.reason.trim()) {
+    throw new Error('يجب توضيح سبب طلب التعديل.');
+  }
+
+  const calc = calculateFinancialsFromHalalas(
+    parseMoneyToHalalas(input.cash),
+    parseMoneyToHalalas(input.card),
+    parseMoneyToHalalas(input.expenses),
+    parseMoneyToHalalas(input.deposit),
   );
+
+  const pendingAmendment: FinancialSnapshot = {
+    cashHalalas: calc.cashHalalas,
+    cardHalalas: calc.cardHalalas,
+    expensesHalalas: calc.expensesHalalas,
+    depositHalalas: calc.depositHalalas,
+    totalSalesHalalas: calc.totalSalesHalalas,
+    netSalesHalalas: calc.netSalesHalalas,
+    depositDifferenceHalalas: calc.depositDifferenceHalalas,
+    notes: input.notes.trim().slice(0, 1000),
+    reason: input.reason.trim().slice(0, 500),
+    requestedBy: actor.uid,
+    requestedByName: actor.fullName.slice(0, 120),
+    requestedAt: new Date().toISOString(),
+  };
+
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      status: 'pending_approval' as ReportStatus,
+      amendmentReason: input.reason.trim().slice(0, 500),
+      pendingAmendment,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  await createAuditLog({
+    action: 'amendment_requested',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: report.branchId,
+    branchName: report.branchName,
+    reportId: report.reportId,
+    previousValues: {
+      cash: report.cash,
+      card: report.card,
+      expenses: report.expenses,
+      deposit: report.deposit,
+    },
+    newValues: {
+      requestedCash: calc.cash,
+      requestedCard: calc.card,
+      requestedExpenses: calc.expenses,
+      requestedDeposit: calc.deposit,
+    },
+    reason: input.reason.trim(),
+  });
+
+  try {
+    const notifId = generateRecordId('ntf');
+    await setDoc(doc(db, 'notifications', notifId), {
+      notificationId: notifId,
+      recipientId: 'admins',
+      title: `طلب تعديل تقرير — ${report.branchName}`,
+      message: `طلب ${actor.fullName} تعديل تقرير ${report.reportDate}: ${input.reason.trim().slice(0, 120)}`,
+      type: 'amendment',
+      read: false,
+      link: `/reports/${report.reportId}`,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // non-blocking
+  }
 }
 
 export async function approvePendingAmendment(
   report: DailyReport,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<void> {
-  await apiPostJson<{ ok: boolean }>(
-    `/api/reports/${encodeURIComponent(report.reportId)}/approve-amendment`,
+  if (!report.pendingAmendment) {
+    throw new Error('لا يوجد طلب تعديل معلق لهذا التقرير.');
+  }
+  const p = report.pendingAmendment;
+  const calc = calculateFinancialsFromHalalas(
+    p.cashHalalas,
+    p.cardHalalas,
+    p.expensesHalalas,
+    p.depositHalalas,
   );
+
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      cashHalalas: calc.cashHalalas,
+      cardHalalas: calc.cardHalalas,
+      expensesHalalas: calc.expensesHalalas,
+      depositHalalas: calc.depositHalalas,
+      totalSalesHalalas: calc.totalSalesHalalas,
+      netSalesHalalas: calc.netSalesHalalas,
+      depositDifferenceHalalas: calc.depositDifferenceHalalas,
+      cash: calc.cash,
+      card: calc.card,
+      expenses: calc.expenses,
+      deposit: calc.deposit,
+      totalSales: calc.totalSales,
+      netSales: calc.netSales,
+      depositDifference: calc.depositDifference,
+      notes: (p.notes ?? report.notes).slice(0, 1000),
+      status: 'approved' as ReportStatus,
+      amendmentVersion: report.amendmentVersion + 1,
+      amendmentReason: (p.reason || report.amendmentReason || 'اعتماد طلب التعديل').slice(0, 500),
+      pendingAmendment: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  await createAuditLog({
+    action: 'amendment_approved',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: report.branchId,
+    branchName: report.branchName,
+    reportId: report.reportId,
+    previousValues: {
+      cash: report.cash,
+      card: report.card,
+      expenses: report.expenses,
+      deposit: report.deposit,
+      totalSales: report.totalSales,
+      netSales: report.netSales,
+    },
+    newValues: {
+      cash: calc.cash,
+      card: calc.card,
+      expenses: calc.expenses,
+      deposit: calc.deposit,
+      totalSales: calc.totalSales,
+      netSales: calc.netSales,
+    },
+    reason: p.reason || 'اعتماد طلب التعديل من مدير النظام',
+  });
 }
 
 export async function rejectPendingAmendment(
   report: DailyReport,
   rejectionReason: string,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<void> {
-  await apiPostJson<{ ok: boolean }>(
-    `/api/reports/${encodeURIComponent(report.reportId)}/reject-amendment`,
-    { reason: rejectionReason },
-  );
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      status: 'needs_amendment' as ReportStatus,
+      amendmentReason: rejectionReason.trim().slice(0, 500) || 'تم رفض طلب التعديل',
+      pendingAmendment: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  await createAuditLog({
+    action: 'amendment_rejected',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: report.branchId,
+    branchName: report.branchName,
+    reportId: report.reportId,
+    previousValues: { pendingAmendment: report.pendingAmendment || {} },
+    newValues: { status: 'needs_amendment' },
+    reason: rejectionReason.trim() || 'تم رفض طلب التعديل',
+  });
 }
 
 export async function approveSubmittedReport(
   report: DailyReport,
-  _actor: UserProfile,
+  actor: UserProfile,
 ): Promise<void> {
-  await apiPostJson<{ ok: boolean }>(
-    `/api/reports/${encodeURIComponent(report.reportId)}/approve`,
-  );
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      status: 'approved' as ReportStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  await createAuditLog({
+    action: 'amendment_approved',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: report.branchId,
+    branchName: report.branchName,
+    reportId: report.reportId,
+    previousValues: { status: report.status },
+    newValues: { status: 'approved' },
+    reason: 'اعتماد التقرير اليومي بعد المراجعة المالية',
+  });
 }

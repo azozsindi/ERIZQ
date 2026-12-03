@@ -30,13 +30,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['admin', 'branch_manager'] },
-  { to: '/reports', label: 'التقارير اليومية', icon: FileText, roles: ['admin', 'branch_manager'] },
-  { to: '/submit-report', label: 'إضافة تقرير', icon: FilePlus2, roles: ['admin', 'branch_manager', 'employee'] },
+  { to: '/dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['admin', 'branch'] },
+  { to: '/reports', label: 'التقارير اليومية', icon: FileText, roles: ['admin', 'branch'] },
+  { to: '/submit-report', label: 'إضافة تقرير', icon: FilePlus2, roles: ['admin', 'branch', 'employee'] },
   { to: '/branches', label: 'إدارة الفروع', icon: Building2, roles: ['admin'] },
   { to: '/employees', label: 'إدارة الموظفين', icon: Users, roles: ['admin'] },
-  { to: '/monthly-reports', label: 'التقارير الشهرية', icon: CalendarRange, roles: ['admin', 'branch_manager'] },
-  { to: '/analytics', label: 'التحليل المالي', icon: BarChart3, roles: ['admin', 'branch_manager'] },
+  { to: '/monthly-reports', label: 'التقارير الشهرية', icon: CalendarRange, roles: ['admin', 'branch'] },
+  { to: '/analytics', label: 'التحليل المالي', icon: BarChart3, roles: ['admin', 'branch'] },
   { to: '/audit-log', label: 'سجل التدقيق', icon: History, roles: ['admin'] },
   { to: '/settings', label: 'الإعدادات', icon: Settings, roles: ['admin'] },
 ];

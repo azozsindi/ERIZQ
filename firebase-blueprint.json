@@ -20,7 +20,7 @@
           "type": "string",
           "minLength": 2,
           "maxLength": 60,
-          "pattern": "^[a-zA-Z0-9._\\-]+$"
+          "pattern": "^[a-z0-9._\\-]+$"
         },
         "email": {
           "type": "string",
@@ -38,7 +38,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "branch_manager", "employee"]
+          "enum": ["admin", "branch", "employee"]
         },
         "accountStatus": {
           "type": "string",
@@ -70,52 +70,22 @@
         "updatedAt"
       ]
     },
-    "UserInvite": {
-      "title": "UserInvite",
-      "description": "Administrator pre-provisioned account invite linking an email address to an assigned role and branch.",
+    "UsernameMapping": {
+      "title": "UsernameMapping",
+      "description": "Admin-managed unique mapping from lowercase username to Firebase Auth UID.",
       "type": "object",
       "properties": {
-        "inviteId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 5,
-          "maxLength": 150
-        },
-        "fullName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 100
-        },
         "username": {
           "type": "string",
           "minLength": 2,
           "maxLength": 60,
-          "pattern": "^[a-zA-Z0-9._\\-]+$"
+          "pattern": "^[a-z0-9._\\-]+$"
         },
-        "branchId": {
+        "uid": {
           "type": "string",
-          "maxLength": 128
-        },
-        "branchName": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "role": {
-          "type": "string",
-          "enum": ["admin", "branch_manager", "employee"]
-        },
-        "accountStatus": {
-          "type": "string",
-          "enum": ["active", "inactive"]
-        },
-        "claimed": {
-          "type": "boolean"
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "createdAt": {
           "type": "string",
@@ -126,19 +96,7 @@
           "format": "date-time"
         }
       },
-      "required": [
-        "inviteId",
-        "email",
-        "fullName",
-        "username",
-        "branchId",
-        "branchName",
-        "role",
-        "accountStatus",
-        "claimed",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["username", "uid", "createdAt", "updatedAt"]
     },
     "AdminMarker": {
       "title": "AdminMarker",
@@ -585,9 +543,9 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profiles keyed by Firebase Auth UID with RBAC role and assigned branch."
     },
-    "/userInvites/{inviteId}": {
-      "schema": { "$ref": "#/entities/UserInvite" },
-      "description": "Admin-created pre-provisioned employee accounts matched on first sign-in."
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameMapping" },
+      "description": "Admin-managed unique registry mapping lowercase usernames to Firebase Auth UIDs."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

@@ -117,7 +117,7 @@ export function ReportDetail() {
   }
 
   const isAdmin = profile?.role === 'admin';
-  const isBranchManager = profile?.role === 'branch_manager';
+  const isBranchRole = profile?.role === 'branch';
 
   const handleAmendSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,7 +145,7 @@ export function ReportDetail() {
           profile,
         );
         notify('success', 'تم تعديل واعتماد التقرير بنجاح', 'تم حفظ القيم الأصلية وتوثيق التعديل في سجل التدقيق.');
-      } else if (isBranchManager) {
+      } else if (isBranchRole) {
         await requestReportAmendment(
           report,
           { cash, card, expenses, deposit, notes: notesStr, reason: reasonStr },
@@ -258,7 +258,7 @@ export function ReportDetail() {
             </button>
           )}
 
-          {(isAdmin || (isBranchManager && report.status !== 'pending_approval')) && (
+          {(isAdmin || (isBranchRole && report.status !== 'pending_approval')) && (
             <button
               type="button"
               onClick={() => setEditOpen((o) => !o)}
