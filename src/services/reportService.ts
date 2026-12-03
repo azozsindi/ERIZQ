@@ -26,7 +26,7 @@ import {
   getRiyadhTodayIso,
   parseMoneyToHalalas,
 } from '../utils/finance';
-import { apiPostJson } from './apiClient';
+import { ApiHttpError, apiPostJson } from './apiClient';
 import { createAuditLog } from './auditService';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -63,6 +63,52 @@ interface ServerValidationResponse extends CalculatedFinancials {
   notes: string;
 }
 
+function validateLocally(
+  reportDate: string,
+  cash: number,
+  card: number,
+  expenses: number,
+  deposit: number,
+  notes: string,
+): ServerValidationResponse {
+  const today = getRiyadhTodayIso();
+  if (reportDate > today) {
+    throw new Error('لا يمكن إرسال تقرير مبيعات لتاريخ مستقبلي.');
+  }
+  const calc = calculateFinancialsFromHalalas(
+    parseMoneyToHalalas(cash),
+    parseMoneyToHalalas(card),
+    parseMoneyToHalalas(expenses),
+    parseMoneyToHalalas(deposit),
+  );
+  return {
+    valid: true,
+    reportDate,
+    reportMonth: reportDate.slice(0, 7),
+    reportYear: Number(reportDate.slice(0, 4)),
+    ...calc,
+    notes: notes.trim().slice(0, 1000),
+  };
+}
+
+function isApiUnavailable(err: unknown): boolean {
+  if (err instanceof ApiHttpError) {
+    return (
+      err.code === 'API_UNAVAILABLE' ||
+      err.status === 404 ||
+      err.status === 405 ||
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504
+    );
+  }
+  return (
+    err instanceof TypeError ||
+    err instanceof SyntaxError ||
+    (err instanceof Error && err.message.includes('Failed to fetch'))
+  );
+}
+
 export async function submitDailyReport(
   input: SubmitDailyReportInput,
   actor: UserProfile,
@@ -79,27 +125,17 @@ export async function submitDailyReport(
       notes: input.notes,
     });
   } catch (err) {
-    if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+    if (!isApiUnavailable(err)) {
       throw err;
     }
-    const today = getRiyadhTodayIso();
-    if (input.reportDate > today) {
-      throw new Error('لا يمكن إرسال تقرير مبيعات لتاريخ مستقبلي.');
-    }
-    const calc = calculateFinancialsFromHalalas(
-      parseMoneyToHalalas(input.cash),
-      parseMoneyToHalalas(input.card),
-      parseMoneyToHalalas(input.expenses),
-      parseMoneyToHalalas(input.deposit),
+    validated = validateLocally(
+      input.reportDate,
+      input.cash,
+      input.card,
+      input.expenses,
+      input.deposit,
+      input.notes,
     );
-    validated = {
-      valid: true,
-      reportDate: input.reportDate,
-      reportMonth: input.reportDate.slice(0, 7),
-      reportYear: Number(input.reportDate.slice(0, 4)),
-      ...calc,
-      notes: input.notes.trim().slice(0, 1000),
-    };
   }
 
   const reportId = buildReportId(input.branch.branchId, validated.reportDate);
@@ -271,14 +307,29 @@ export async function adminAmendReport(
   if (!input.reason.trim()) {
     throw new Error('يجب إدخال سبب التعديل بشكل إلزامي.');
   }
-  const validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
-    reportDate: report.reportDate,
-    cash: input.cash,
-    card: input.card,
-    expenses: input.expenses,
-    deposit: input.deposit,
-    notes: input.notes,
-  });
+  let validated: ServerValidationResponse;
+  try {
+    validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
+      reportDate: report.reportDate,
+      cash: input.cash,
+      card: input.card,
+      expenses: input.expenses,
+      deposit: input.deposit,
+      notes: input.notes,
+    });
+  } catch (err) {
+    if (!isApiUnavailable(err)) {
+      throw err;
+    }
+    validated = validateLocally(
+      report.reportDate,
+      input.cash,
+      input.card,
+      input.expenses,
+      input.deposit,
+      input.notes,
+    );
+  }
 
   const path = `dailyReports/${report.reportId}`;
   try {

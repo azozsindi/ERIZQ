@@ -9,6 +9,7 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAILS,
+  BOOTSTRAPPED_ADMIN_UID,
   db,
   FIREBASE_DATABASE_ID,
   isFirebaseConfigured,
@@ -75,7 +76,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let userSnap = await getDoc(userRef);
 
     if (!userSnap.exists()) {
-      if (user.emailVerified && BOOTSTRAPPED_ADMIN_EMAILS.has(emailLower)) {
+      const isBootstrapped =
+        user.uid === BOOTSTRAPPED_ADMIN_UID ||
+        (user.emailVerified && BOOTSTRAPPED_ADMIN_EMAILS.has(emailLower));
+      if (isBootstrapped) {
         const displayName = (user.displayName || 'مدير النظام').trim().slice(0, 100);
         const derivedUsername = normalizeUsername(emailLower.split('@')[0] || 'admin') || 'admin';
 

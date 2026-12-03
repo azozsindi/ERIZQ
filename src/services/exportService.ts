@@ -25,49 +25,96 @@ function triggerDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function csvCell(value: string | number): string {
+  const s = String(value ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function buildCsvBlob(reports: DailyReport[]): Blob {
+  const headers = [
+    'التاريخ',
+    'الفرع',
+    'الموظف',
+    'الكاش (ر.س)',
+    'الشبكة (ر.س)',
+    'إجمالي المبيعات',
+    'المصروفات',
+    'صافي المبيعات',
+    'الإيداع',
+    'فرق الإيداع',
+    'الحالة',
+    'ملاحظات',
+  ];
+  const rows = reports.map((r) => [
+    r.reportDate,
+    r.branchName,
+    r.employeeName,
+    r.cash.toFixed(2),
+    r.card.toFixed(2),
+    r.totalSales.toFixed(2),
+    r.expenses.toFixed(2),
+    r.netSales.toFixed(2),
+    r.deposit.toFixed(2),
+    r.depositDifference.toFixed(2),
+    REPORT_STATUS_LABELS[r.status] || r.status,
+    r.notes || '',
+  ]);
+  const content =
+    '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  return new Blob([content], { type: 'text/csv;charset=utf-8;' });
+}
+
 export async function exportReportsToExcel(ctx: ExportContext): Promise<void> {
-  const blob = await apiPostBlob('/api/exports/excel', {
-    title: ctx.title,
-    dateRangeLabel: ctx.dateRangeLabel,
-    branchLabel: ctx.branchLabel,
-    reports: ctx.reports.map((r) => ({
-      reportId: r.reportId,
-      reportDate: r.reportDate,
-      branchName: r.branchName,
-      employeeName: r.employeeName,
-      cash: r.cash,
-      card: r.card,
-      expenses: r.expenses,
-      deposit: r.deposit,
-      totalSales: r.totalSales,
-      netSales: r.netSales,
-      depositDifference: r.depositDifference,
-      status: r.status,
-      notes: r.notes,
-    })),
-  });
-  triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.xlsx`);
+  try {
+    const blob = await apiPostBlob('/api/exports/excel', {
+      title: ctx.title,
+      dateRangeLabel: ctx.dateRangeLabel,
+      branchLabel: ctx.branchLabel,
+      reports: ctx.reports.map((r) => ({
+        reportId: r.reportId,
+        reportDate: r.reportDate,
+        branchName: r.branchName,
+        employeeName: r.employeeName,
+        cash: r.cash,
+        card: r.card,
+        expenses: r.expenses,
+        deposit: r.deposit,
+        totalSales: r.totalSales,
+        netSales: r.netSales,
+        depositDifference: r.depositDifference,
+        status: r.status,
+        notes: r.notes,
+      })),
+    });
+    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.xlsx`);
+  } catch {
+    triggerDownload(buildCsvBlob(ctx.reports), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+  }
 }
 
 export async function exportReportsToCsv(ctx: ExportContext): Promise<void> {
-  const blob = await apiPostBlob('/api/exports/csv', {
-    reports: ctx.reports.map((r) => ({
-      reportId: r.reportId,
-      reportDate: r.reportDate,
-      branchName: r.branchName,
-      employeeName: r.employeeName,
-      cash: r.cash,
-      card: r.card,
-      expenses: r.expenses,
-      deposit: r.deposit,
-      totalSales: r.totalSales,
-      netSales: r.netSales,
-      depositDifference: r.depositDifference,
-      status: r.status,
-      notes: r.notes,
-    })),
-  });
-  triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+  try {
+    const blob = await apiPostBlob('/api/exports/csv', {
+      reports: ctx.reports.map((r) => ({
+        reportId: r.reportId,
+        reportDate: r.reportDate,
+        branchName: r.branchName,
+        employeeName: r.employeeName,
+        cash: r.cash,
+        card: r.card,
+        expenses: r.expenses,
+        deposit: r.deposit,
+        totalSales: r.totalSales,
+        netSales: r.netSales,
+        depositDifference: r.depositDifference,
+        status: r.status,
+        notes: r.notes,
+      })),
+    });
+    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+  } catch {
+    triggerDownload(buildCsvBlob(ctx.reports), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+  }
 }
 
 function escapeHtml(text: string): string {

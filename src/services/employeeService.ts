@@ -38,16 +38,57 @@ export interface CreateEmployeeInput {
   branchName: string;
 }
 
+export async function isUsernameTaken(rawUsername: string): Promise<boolean> {
+  const clean = rawUsername.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!clean) return false;
+  try {
+    const snap = await getDoc(doc(db, 'usernames', clean));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
 export interface CreateEmployeeResult {
   uid: string;
   message: string;
+}
+
+function shouldFallbackToClient(err: unknown): boolean {
+  if (err instanceof ApiHttpError) {
+    return (
+      err.code === 'ADMIN_IAM_REQUIRED' ||
+      err.code === 'API_UNAVAILABLE' ||
+      err.status === 404 ||
+      err.status === 405 ||
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504
+    );
+  }
+  return err instanceof TypeError || err instanceof SyntaxError;
+}
+
+function mapFirebaseCreateError(err: unknown): Error {
+  const code = (err as { code?: string })?.code;
+  if (code === 'auth/email-already-in-use') {
+    return new Error('اسم المستخدم مسجّل مسبقاً في النظام. اختر اسم مستخدم آخر.');
+  }
+  if (code === 'auth/weak-password') {
+    return new Error('كلمة المرور ضعيفة، يجب أن تكون 6 أحرف على الأقل.');
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return new Error('تسجيل الدخول بالبريد وكلمة المرور غير مفعّل في Firebase Authentication.');
+  }
+  if (err instanceof Error) return err;
+  return new Error('تعذر إنشاء الحساب. حاول مرة أخرى.');
 }
 
 /**
  * Creates an employee account in Firebase Auth + Firestore on erizq-9de0c.
  * Uses server-side Firebase Admin SDK first (atomic Auth + Firestore + usernames uniqueness),
  * falling back to an isolated secondary Firebase client instance ONLY if server IAM roles
- * are not yet granted on erizq-9de0c.
+ * are not yet granted or the Express /api server is unavailable (e.g. static hosting).
  */
 export async function createEmployeeAccount(
   input: CreateEmployeeInput,
@@ -75,7 +116,7 @@ export async function createEmployeeAccount(
       branchName: input.branchName,
     });
   } catch (err) {
-    if (!(err instanceof ApiHttpError) || err.code !== 'ADMIN_IAM_REQUIRED') {
+    if (!shouldFallbackToClient(err)) {
       throw err;
     }
   }
@@ -145,7 +186,7 @@ export async function createEmployeeAccount(
     } catch {
       // ignore cleanup error
     }
-    throw err;
+    throw mapFirebaseCreateError(err);
   }
 }
 
@@ -180,7 +221,7 @@ export async function updateEmployeeProfile(
     });
     return;
   } catch (err) {
-    if (!(err instanceof ApiHttpError) || err.code !== 'ADMIN_IAM_REQUIRED') {
+    if (!shouldFallbackToClient(err)) {
       throw err;
     }
   }

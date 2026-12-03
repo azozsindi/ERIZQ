@@ -52,10 +52,12 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'admin@users.erizq.sa' ||
-        request.auth.token.email == 'AzozSindi23@gmail.com' ||
-        request.auth.token.email == 'azozsindi23@gmail.com'
+      return (isSignedIn() && request.auth.uid == 'r2xJhkyC9QTS3eiPV1izvnvIWaD2') || (
+        isEmailVerified() && (
+          request.auth.token.email == 'admin@users.erizq.sa' ||
+          request.auth.token.email == 'AzozSindi23@gmail.com' ||
+          request.auth.token.email == 'azozsindi23@gmail.com'
+        )
       );
     }
 

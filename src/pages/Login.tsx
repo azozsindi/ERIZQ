@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
-export function Login() {
+interface LoginProps {
+  portal?: 'default' | 'branch';
+}
+
+export function Login({ portal = 'default' }: LoginProps) {
   const {
     profile,
     loading,
@@ -21,6 +25,7 @@ export function Login() {
     clearAuthError,
     signInWithUsername,
   } = useAuth();
+  const location = useLocation();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +33,17 @@ export function Login() {
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  const isBranchPortal = portal === 'branch';
+
   if (!loading && profile) {
+    if (isBranchPortal) {
+      return <Navigate to={`/submit-report${location.search || ''}`} replace />;
+    }
+    const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+    const fromPath = state?.from?.pathname;
+    if (fromPath && fromPath !== '/login' && fromPath !== '/branch' && fromPath !== '/branch-login') {
+      return <Navigate to={`${fromPath}${state?.from?.search || ''}`} replace />;
+    }
     return <Navigate to={profile.role === 'employee' ? '/submit-report' : '/dashboard'} replace />;
   }
 
@@ -129,9 +144,13 @@ export function Login() {
       <div className="flex items-center justify-center px-6 py-12 lg:col-span-7 lg:px-16">
         <div className="w-full max-w-md rounded-xl border border-[#E2E8E4] bg-white p-8 sm:p-10">
           <div className="mb-7">
-            <h2 className="text-2xl font-bold text-[#1E2923]">تسجيل الدخول إلى ERIZQ</h2>
+            <h2 className="text-2xl font-bold text-[#1E2923]">
+              {isBranchPortal ? 'بوابة الفروع — ERIZQ' : 'تسجيل الدخول إلى ERIZQ'}
+            </h2>
             <p className="mt-1.5 text-sm text-[#64746C]">
-              أدخل اسم المستخدم وكلمة المرور الخاصة بك للوصول إلى نظام المبيعات اليومية.
+              {isBranchPortal
+                ? 'أدخل اسم المستخدم وكلمة المرور الخاصة بالفرع لإدخال وإرسال تقرير المبيعات اليومي.'
+                : 'أدخل اسم المستخدم وكلمة المرور الخاصة بك للوصول إلى نظام المبيعات اليومية.'}
             </p>
           </div>
 
@@ -158,7 +177,7 @@ export function Login() {
                   spellCheck={false}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="admin"
+                  placeholder={isBranchPortal ? 'branch01' : 'admin'}
                   className="w-full rounded-lg border border-[#E2E8E4] bg-white py-2.5 pl-4 pr-10 text-left font-mono text-sm text-[#1E2923] transition-colors placeholder:text-[#9AA59F] focus:border-[#123D2C] focus:outline-none"
                 />
               </div>

@@ -30,19 +30,34 @@ async function sendJsonRequest<T>(method: 'POST' | 'PATCH', url: string, body: u
     headers,
     body: JSON.stringify(body),
   });
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
   if (!res.ok) {
     let message = 'فشل الاتصال بالخادم.';
     let code: string | undefined;
-    try {
-      const data = (await res.json()) as { error?: string; code?: string };
-      if (data.error) message = data.error;
-      if (data.code) code = data.code;
-    } catch {
-      // ignore json parse error
+    if (contentType.includes('application/json')) {
+      try {
+        const data = (await res.json()) as { error?: string; code?: string };
+        if (data.error) message = data.error;
+        if (data.code) code = data.code;
+      } catch {
+        // ignore json parse error
+      }
+    } else if (contentType.includes('text/html')) {
+      code = 'API_UNAVAILABLE';
     }
     throw new ApiHttpError(message, res.status, code);
   }
-  return (await res.json()) as T;
+
+  if (!contentType.includes('application/json')) {
+    throw new ApiHttpError('خادم الـ API غير متاح على هذه الاستضافة.', 503, 'API_UNAVAILABLE');
+  }
+
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiHttpError('استجابة غير صالحة من الخادم.', 503, 'API_UNAVAILABLE');
+  }
 }
 
 export async function apiPostJson<T>(url: string, body: unknown): Promise<T> {
@@ -60,17 +75,25 @@ export async function apiPostBlob(url: string, body: unknown): Promise<Blob> {
     headers,
     body: JSON.stringify(body),
   });
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
   if (!res.ok) {
     let message = 'تعذر إنشاء ملف التصدير.';
     let code: string | undefined;
-    try {
-      const data = (await res.json()) as { error?: string; code?: string };
-      if (data.error) message = data.error;
-      if (data.code) code = data.code;
-    } catch {
-      // ignore
+    if (contentType.includes('application/json')) {
+      try {
+        const data = (await res.json()) as { error?: string; code?: string };
+        if (data.error) message = data.error;
+        if (data.code) code = data.code;
+      } catch {
+        // ignore
+      }
+    } else if (contentType.includes('text/html')) {
+      code = 'API_UNAVAILABLE';
     }
     throw new ApiHttpError(message, res.status, code);
+  }
+  if (contentType.includes('text/html')) {
+    throw new ApiHttpError('خادم التصدير غير متاح على هذه الاستضافة.', 503, 'API_UNAVAILABLE');
   }
   return await res.blob();
 }

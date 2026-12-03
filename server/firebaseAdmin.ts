@@ -32,7 +32,10 @@ export const FIREBASE_DATABASE_ID =
     ? envDbId
     : DEFAULT_FIRESTORE_DATABASE_ID;
 
+export const BOOTSTRAPPED_ADMIN_UID = 'r2xJhkyC9QTS3eiPV1izvnvIWaD2';
+
 export const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
+  'erizq@users.erizq.sa',
   'admin@users.erizq.sa',
   'azozsindi23@gmail.com',
 ]);
@@ -63,6 +66,8 @@ export function isIamPermissionError(error: unknown): boolean {
     msg.includes('7 PERMISSION_DENIED') ||
     msg.includes('insufficient permission') ||
     msg.includes('auth/insufficient-permission') ||
+    msg.includes('auth/internal-error') ||
+    msg.includes('identitytoolkit.googleapis.com') ||
     msg.includes('Could not load the default credentials') ||
     msg.includes('5 NOT_FOUND')
   );

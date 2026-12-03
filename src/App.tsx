@@ -38,6 +38,8 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/branch" element={<Login portal="branch" />} />
+              <Route path="/branch-login" element={<Login portal="branch" />} />
               <Route path="/" element={<RoleHomeRedirect />} />
 
               <Route

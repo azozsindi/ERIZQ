@@ -64,7 +64,10 @@ export const db = initFirestoreClient();
 
 export const auth = getAuth(app);
 
+export const BOOTSTRAPPED_ADMIN_UID = 'r2xJhkyC9QTS3eiPV1izvnvIWaD2';
+
 export const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
+  'erizq@users.erizq.sa',
   'admin@users.erizq.sa',
   'azozsindi23@gmail.com',
 ]);

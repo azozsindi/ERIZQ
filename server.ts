@@ -9,6 +9,7 @@ import {
   adminAuth,
   adminDb,
   BOOTSTRAPPED_ADMIN_EMAILS,
+  BOOTSTRAPPED_ADMIN_UID,
   FIREBASE_DATABASE_ID,
   FIREBASE_PROJECT_ID,
   isIamPermissionError,
@@ -131,7 +132,7 @@ async function requireFirebaseAdmin(req: AuthenticatedRequest, res: Response, ne
   }
 
   const emailLower = (user.email || '').toLowerCase();
-  if (user.email_verified && BOOTSTRAPPED_ADMIN_EMAILS.has(emailLower)) {
+  if (user.uid === BOOTSTRAPPED_ADMIN_UID || (user.email_verified && BOOTSTRAPPED_ADMIN_EMAILS.has(emailLower))) {
     next();
     return;
   }
