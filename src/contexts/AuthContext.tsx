@@ -15,7 +15,7 @@ import {
   isFirebaseConfigured,
   testFirestoreConnection,
 } from '../services/firebase';
-import { parseArabicError } from '../services/firestoreError';
+import { handleFirestoreError, OperationType, parseArabicError } from '../services/firestoreError';
 import { DEFAULT_SYSTEM_SETTINGS } from '../services/settingsService';
 import { Branch, UserProfile } from '../types/erizq';
 
@@ -73,7 +73,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const userRef = doc(db, 'users', user.uid);
-    let userSnap = await getDoc(userRef);
+    let userSnap;
+    try {
+      userSnap = await getDoc(userRef);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+    }
 
     if (!userSnap.exists()) {
       const isBootstrapped =

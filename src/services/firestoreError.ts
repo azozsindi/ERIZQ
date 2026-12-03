@@ -52,6 +52,15 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+const OP_LABELS_AR: Record<string, string> = {
+  create: 'إنشاء',
+  update: 'تحديث',
+  delete: 'حذف',
+  list: 'استعلام',
+  get: 'قراءة',
+  write: 'حفظ',
+};
+
 export function parseArabicError(
   error: unknown,
   fallback = 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.',
@@ -59,17 +68,41 @@ export function parseArabicError(
   if (!error) return fallback;
   const raw = error instanceof Error ? error.message : String(error);
 
+  if (raw.startsWith('{') && raw.includes('"operationType"')) {
+    try {
+      const parsed = JSON.parse(raw) as FirestoreErrorInfo;
+      const inner = parsed.error || '';
+      if (inner.includes('DUPLICATE_REPORT')) {
+        return 'تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.';
+      }
+      if (inner.includes('permission-denied') || inner.includes('Missing or insufficient permissions')) {
+        const opAr = OP_LABELS_AR[parsed.operationType] || parsed.operationType;
+        const target = parsed.path ? ` (${opAr}: ${parsed.path})` : '';
+        return `لا تملك الصلاحية الكافية لتنفيذ هذا الإجراء${target} — يرجى التأكد من نشر أحدث قواعد firestore.rules في مشروع erizq-9de0c.`;
+      }
+      if (inner.toLowerCase().includes('quota exceeded') || inner.includes('resource-exhausted')) {
+        return 'تم تجاوز حصة القراءة أو الكتابة اليومية لقاعدة البيانات. ستتجدد الحصة تلقائياً غداً.';
+      }
+      if (inner.includes('requires an index') || inner.includes('failed-precondition')) {
+        return 'الاستعلام يتطلب فهرساً في قاعدة البيانات. يرجى تحديث الصفحة والمحاولة مجدداً.';
+      }
+      return inner || fallback;
+    } catch {
+      // fall through
+    }
+  }
+
   if (raw.includes('DUPLICATE_REPORT')) {
     return 'تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.';
   }
-  if (raw.includes("Free daily read units per project")) {
+  if (raw.includes('Free daily read units per project')) {
     return `تم تجاوز الحصة اليومية المجانية لقاعدة البيانات. يمكنك ترقية المشروع من لوحة Firebase: https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/firestore/databases/${FIREBASE_DATABASE_ID}/data?openUpgradeDialog=true`;
   }
   if (raw.toLowerCase().includes('quota exceeded') || raw.includes('resource-exhausted')) {
     return 'تم تجاوز حصة القراءة أو الكتابة اليومية لقاعدة البيانات. ستتجدد الحصة تلقائياً غداً.';
   }
   if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
-    return 'لا تملك الصلاحية الكافية لتنفيذ هذا الإجراء أو لم يتم نشر قواعد Firestore في مشروع erizq-9de0c بعد.';
+    return 'لا تملك الصلاحية الكافية لتنفيذ هذا الإجراء أو لم يتم نشر أحدث قواعد Firestore في مشروع erizq-9de0c بعد.';
   }
   if (
     raw.includes('auth/invalid-credential') ||
@@ -98,20 +131,6 @@ export function parseArabicError(
   }
   if (raw.includes('auth/too-many-requests')) {
     return 'محاولات دخول متعددة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.';
-  }
-  if (raw.startsWith('{') && raw.includes('"operationType"')) {
-    try {
-      const parsed = JSON.parse(raw) as FirestoreErrorInfo;
-      if (
-        parsed.error.includes('permission-denied') ||
-        parsed.error.includes('Missing or insufficient permissions')
-      ) {
-        return 'لا تملك الصلاحية الكافية للوصول إلى هذا المورد أو لم يتم نشر قواعد Firestore بعد.';
-      }
-      return parsed.error || fallback;
-    } catch {
-      return fallback;
-    }
   }
   return raw.length > 0 && raw.length <= 240 ? raw : fallback;
 }

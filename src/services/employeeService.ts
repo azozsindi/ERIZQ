@@ -122,9 +122,16 @@ export async function createEmployeeAccount(
   }
 
   // Fallback only when server IAM roles are not yet granted
-  const existingUsernameSnap = await getDoc(doc(db, 'usernames', username));
-  if (existingUsernameSnap.exists()) {
-    throw new Error('اسم المستخدم مسجّل مسبقاً. يرجى اختيار اسم آخر.');
+  try {
+    const existingUsernameSnap = await getDoc(doc(db, 'usernames', username));
+    if (existingUsernameSnap.exists()) {
+      throw new Error('اسم المستخدم مسجّل مسبقاً. يرجى اختيار اسم آخر.');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('مسجّل مسبقاً')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.GET, `usernames/${username}`);
   }
 
   const internalEmail = `${username}@users.erizq.sa`;
@@ -132,12 +139,22 @@ export async function createEmployeeAccount(
   const secondaryApp = initializeApp(firebaseConfig, secondaryName);
   const secondaryAuth = getAuth(secondaryApp);
 
+  let newUid = '';
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, internalEmail, password);
-    const newUid = cred.user.uid;
+    newUid = cred.user.uid;
     await signOut(secondaryAuth);
     await deleteApp(secondaryApp);
+  } catch (err) {
+    try {
+      await deleteApp(secondaryApp);
+    } catch {
+      // ignore cleanup error
+    }
+    throw mapFirebaseCreateError(err);
+  }
 
+  try {
     await setDoc(doc(db, 'users', newUid), {
       uid: newUid,
       fullName,
@@ -150,44 +167,47 @@ export async function createEmployeeAccount(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${newUid}`);
+  }
 
+  try {
     await setDoc(doc(db, 'usernames', username), {
       username,
       uid: newUid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `usernames/${username}`);
+  }
 
-    if (input.role === 'admin') {
+  if (input.role === 'admin') {
+    try {
       await setDoc(doc(db, 'admins', newUid), {
         uid: newUid,
         email: internalEmail,
         createdAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `admins/${newUid}`);
     }
-
-    await createAuditLog({
-      action: 'employee_created',
-      actorId: actor.uid,
-      actorName: actor.fullName,
-      branchId: input.branchId,
-      branchName: input.branchName,
-      newValues: { fullName, username, role: input.role, branchName: input.branchName },
-      reason: 'إنشاء حساب موظف باسم مستخدم وكلمة مرور',
-    });
-
-    return {
-      uid: newUid,
-      message: `تم إنشاء حساب الموظف بنجاح. يمكنه الآن تسجيل الدخول باسم المستخدم (${username}) وكلمة المرور المحددة.`,
-    };
-  } catch (err) {
-    try {
-      await deleteApp(secondaryApp);
-    } catch {
-      // ignore cleanup error
-    }
-    throw mapFirebaseCreateError(err);
   }
+
+  await createAuditLog({
+    action: 'employee_created',
+    actorId: actor.uid,
+    actorName: actor.fullName,
+    branchId: input.branchId,
+    branchName: input.branchName,
+    newValues: { fullName, username, role: input.role, branchName: input.branchName },
+    reason: 'إنشاء حساب موظف باسم مستخدم وكلمة مرور',
+  });
+
+  return {
+    uid: newUid,
+    message: `تم إنشاء حساب الموظف بنجاح. يمكنه الآن تسجيل الدخول باسم المستخدم (${username}) وكلمة المرور المحددة.`,
+  };
 }
 
 export interface UpdateEmployeeInput {
