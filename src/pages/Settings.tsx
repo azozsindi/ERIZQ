@@ -94,7 +94,7 @@ export function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center text-sm text-[#64746C]">
+      <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
         جاري تحميل إعدادات النظام...
       </div>
     );
@@ -102,16 +102,16 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <form onSubmit={handleSave} className="space-y-6 rounded-xl border border-[#E2E8E4] bg-white p-6 sm:p-8">
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8E4] pb-4">
+      <form onSubmit={handleSave} className="space-y-6 rounded-xl border border-[#E6E3DC] bg-white p-6 sm:p-8">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E6E3DC] pb-4">
           <div>
-            <h2 className="text-base font-bold text-[#1E2923]">إعدادات وضوابط نظام ERIZQ</h2>
-            <p className="mt-1 text-xs text-[#64746C]">
+            <h2 className="text-base font-bold text-[#161513]">إعدادات وضوابط نظام ERIZQ</h2>
+            <p className="mt-1 text-xs text-[#6E6A63]">
               تتحكم هذه القواعد في صلاحية التواريخ السابقة، إلزامية الملاحظات عند فوارق الإيداع، وأيام التشغيل الافتراضية.
             </p>
           </div>
           {existing?.updatedAt && (
-            <span className="font-mono text-[11px] text-[#64746C]">
+            <span className="font-mono text-[11px] text-[#6E6A63]">
               آخر تحديث: {formatRiyadhDateTime(existing.updatedAt)}
             </span>
           )}
@@ -119,54 +119,54 @@ export function SettingsPage() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">اسم النظام</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم النظام</label>
             <input
               type="text"
               required
               value={applicationName}
               onChange={(e) => setApplicationName(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8E4] px-3.5 py-2.5 text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+              className="w-full rounded-lg border border-[#E6E3DC] px-3.5 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">المنطقة الزمنية الرسمية</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[#161513]">المنطقة الزمنية الرسمية</label>
             <input
               type="text"
               dir="ltr"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8E4] bg-[#F5F7F5] px-3.5 py-2.5 text-left font-mono text-sm text-[#1E2923]"
+              className="w-full rounded-lg border border-[#E6E3DC] bg-[#F6F5F2] px-3.5 py-2.5 text-left font-mono text-sm text-[#161513]"
               readOnly
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">العملة المعتمدة</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[#161513]">العملة المعتمدة</label>
             <input
               type="text"
               dir="ltr"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8E4] bg-[#F5F7F5] px-3.5 py-2.5 text-left font-mono text-sm text-[#1E2923]"
+              className="w-full rounded-lg border border-[#E6E3DC] bg-[#F6F5F2] px-3.5 py-2.5 text-left font-mono text-sm text-[#161513]"
               readOnly
             />
           </div>
         </div>
 
-        <div className="space-y-4 border-t border-[#E2E8E4] pt-5">
-          <h3 className="text-sm font-bold text-[#1E2923]">قواعد إرسال التقارير اليومية</h3>
+        <div className="space-y-4 border-t border-[#E6E3DC] pt-5">
+          <h3 className="text-sm font-bold text-[#161513]">قواعد إرسال التقارير اليومية</h3>
 
           <label className="flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
               checked={allowBackdatedReports}
               onChange={(e) => setAllowBackdatedReports(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-[#E2E8E4] accent-[#123D2C]"
+              className="mt-1 h-4 w-4 rounded border-[#E6E3DC] accent-[#111111]"
             />
             <div>
-              <span className="block text-xs font-semibold text-[#1E2923]">
+              <span className="block text-xs font-semibold text-[#161513]">
                 السماح للموظفين باختيار تواريخ سابقة عند الإرسال
               </span>
-              <span className="block text-xs text-[#64746C]">
+              <span className="block text-xs text-[#6E6A63]">
                 في حال التعطيل، يُقصر الإرسال للموظفين على تاريخ اليوم الحالي بتوقيت الرياض فقط.
               </span>
             </div>
@@ -174,7 +174,7 @@ export function SettingsPage() {
 
           {allowBackdatedReports && (
             <div className="max-w-xs pr-7">
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
                 الحد الأقصى للأيام السابقة المسموح بها
               </label>
               <input
@@ -183,7 +183,7 @@ export function SettingsPage() {
                 max={90}
                 value={maxBackdateDays}
                 onChange={(e) => setMaxBackdateDays(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 font-mono text-sm text-[#1E2923]"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 font-mono text-sm text-[#161513]"
               />
             </div>
           )}
@@ -193,13 +193,13 @@ export function SettingsPage() {
               type="checkbox"
               checked={requireNotesOnDepositDiff}
               onChange={(e) => setRequireNotesOnDepositDiff(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-[#E2E8E4] accent-[#123D2C]"
+              className="mt-1 h-4 w-4 rounded border-[#E6E3DC] accent-[#111111]"
             />
             <div>
-              <span className="block text-xs font-semibold text-[#1E2923]">
+              <span className="block text-xs font-semibold text-[#161513]">
                 إلزامية إدخال ملاحظات عند وجود فرق في الإيداع البنكي
               </span>
-              <span className="block text-xs text-[#64746C]">
+              <span className="block text-xs text-[#6E6A63]">
                 يطلب النظام توضيحاً كتابياً إذا تجاوز الفرق بين الكاش والإيداع الحد المحدد أدناه.
               </span>
             </div>
@@ -207,7 +207,7 @@ export function SettingsPage() {
 
           {requireNotesOnDepositDiff && (
             <div className="max-w-xs pr-7">
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
                 حد فرق الإيداع الموجب للتوضيح (ر.س)
               </label>
               <input
@@ -217,13 +217,13 @@ export function SettingsPage() {
                 dir="ltr"
                 value={thresholdRiyals}
                 onChange={(e) => setThresholdRiyals(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-left font-mono text-sm text-[#1E2923]"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-left font-mono text-sm text-[#161513]"
               />
             </div>
           )}
 
           <div className="pt-2">
-            <label className="mb-2 block text-xs font-semibold text-[#1E2923]">
+            <label className="mb-2 block text-xs font-semibold text-[#161513]">
               أيام التشغيل الافتراضية للفروع الجديدة
             </label>
             <div className="flex flex-wrap gap-2">
@@ -236,8 +236,8 @@ export function SettingsPage() {
                     onClick={() => toggleDay(w.day)}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                       selected
-                        ? 'border-[#123D2C] bg-[#123D2C] text-white'
-                        : 'border-[#E2E8E4] bg-white text-[#64746C] hover:bg-[#F5F7F5]'
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-[#E6E3DC] bg-white text-[#6E6A63] hover:bg-[#F6F5F2]'
                     }`}
                   >
                     {w.label}
@@ -248,11 +248,11 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-end border-t border-[#E2E8E4] pt-5">
+        <div className="flex items-center justify-end border-t border-[#E6E3DC] pt-5">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             <span>{saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}</span>
@@ -260,11 +260,11 @@ export function SettingsPage() {
         </div>
       </form>
 
-      <div className="rounded-xl border border-[#E2E8E4] bg-white p-5">
+      <div className="rounded-xl border border-[#E6E3DC] bg-white p-5">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#123D2C]" />
-          <div className="text-xs leading-relaxed text-[#64746C]">
-            <p className="font-bold text-[#1E2923]">الحماية وقواعد الأمان المطبّقة في ERIZQ</p>
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#111111]" />
+          <div className="text-xs leading-relaxed text-[#6E6A63]">
+            <p className="font-bold text-[#161513]">الحماية وقواعد الأمان المطبّقة في ERIZQ</p>
             <p className="mt-1">
               يتم التحقق من كافة الحسابات المالية بالهللة (وحدة صحيحة) داخل قواعد Cloud Firestore الأمنية وعلى خادم
               Firebase Admin SDK لمشروع erizq-9de0c، مع منع التكرار بمفتاح فريد لكل فرع وتاريخ وسجل تدقيق غير قابل للتعديل.

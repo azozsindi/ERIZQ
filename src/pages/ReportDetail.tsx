@@ -95,7 +95,7 @@ export function ReportDetail() {
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center text-sm text-[#64746C]">
+      <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
         جاري تحميل تفاصيل التقرير المالي...
       </div>
     );
@@ -103,11 +103,11 @@ export function ReportDetail() {
 
   if (!report) {
     return (
-      <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center">
-        <p className="text-base font-bold text-[#1E2923]">التقرير غير موجود أو لا تملك صلاحية عرضه</p>
+      <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center">
+        <p className="text-base font-bold text-[#161513]">التقرير غير موجود أو لا تملك صلاحية عرضه</p>
         <Link
           to="/reports"
-          className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#123D2C] hover:underline"
+          className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#111111] hover:underline"
         >
           <ArrowRight className="h-4 w-4" />
           <span>العودة إلى قائمة التقارير</span>
@@ -209,22 +209,22 @@ export function ReportDetail() {
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#E2E8E4] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
             to="/reports"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#64746C] hover:text-[#123D2C]"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6A63] hover:text-[#111111]"
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>العودة إلى التقارير اليومية</span>
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-bold text-[#1E2923]">
+            <h2 className="text-lg font-bold text-[#161513]">
               {report.branchName} · {formatArabicDate(report.reportDate)}
             </h2>
             <ReportStatusText status={report.status} />
           </div>
-          <p className="mt-1 font-mono text-xs text-[#64746C]">
+          <p className="mt-1 font-mono text-xs text-[#6E6A63]">
             {report.reportId} · أُرسل بواسطة {report.employeeName} · {formatRiyadhDateTime(report.submittedAt)}
           </p>
         </div>
@@ -240,7 +240,7 @@ export function ReportDetail() {
                 reports: [report],
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3.5 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
           >
             <Printer className="h-3.5 w-3.5" />
             <span>طباعة التقرير</span>
@@ -251,7 +251,7 @@ export function ReportDetail() {
               type="button"
               disabled={busy}
               onClick={handleApproveSubmitted}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#198754] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>اعتماد التقرير</span>
@@ -262,7 +262,7 @@ export function ReportDetail() {
             <button
               type="button"
               onClick={() => setEditOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D5B40]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#262421]"
             >
               <Edit3 className="h-3.5 w-3.5" />
               <span>{isAdmin ? 'تعديل معتمد للتقرير' : 'طلب تعديل التقرير'}</span>
@@ -275,24 +275,24 @@ export function ReportDetail() {
       {report.status === 'pending_approval' && report.pendingAmendment && (
         <section className="rounded-xl border border-[#D69E2E]/50 bg-white p-6">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B7791F]" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
             <div className="flex-1">
-              <h3 className="text-sm font-bold text-[#1E2923]">طلب تعديل بانتظار اعتماد مدير النظام</h3>
-              <p className="mt-1 text-xs text-[#64746C]">
+              <h3 className="text-sm font-bold text-[#161513]">طلب تعديل بانتظار اعتماد مدير النظام</h3>
+              <p className="mt-1 text-xs text-[#6E6A63]">
                 مقدم الطلب: <strong>{report.pendingAmendment.requestedByName || 'مدير الفرع'}</strong> · السبب:{' '}
-                <strong className="text-[#1E2923]">{report.pendingAmendment.reason || report.amendmentReason}</strong>
+                <strong className="text-[#161513]">{report.pendingAmendment.reason || report.amendmentReason}</strong>
               </p>
 
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-right text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8E4] text-[#64746C]">
+                    <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
                       <th className="py-2 font-semibold">البند المالي</th>
                       <th className="py-2 font-semibold">القيمة الحالية</th>
                       <th className="py-2 font-semibold">القيمة المطلوبة بعد التعديل</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8E4]">
+                  <tbody className="divide-y divide-[#E6E3DC]">
                     {[
                       { label: 'الكاش', cur: report.cashHalalas, req: report.pendingAmendment.cashHalalas },
                       { label: 'الشبكة', cur: report.cardHalalas, req: report.pendingAmendment.cardHalalas },
@@ -303,13 +303,13 @@ export function ReportDetail() {
                       { label: 'فرق الإيداع', cur: report.depositDifferenceHalalas, req: report.pendingAmendment.depositDifferenceHalalas },
                     ].map((row) => (
                       <tr key={row.label}>
-                        <td className="py-2.5 font-medium text-[#1E2923]">{row.label}</td>
-                        <td className="py-2.5 font-mono text-[#64746C] tabular-nums" dir="ltr">
+                        <td className="py-2.5 font-medium text-[#161513]">{row.label}</td>
+                        <td className="py-2.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
                           {formatSARFromHalalas(row.cur)}
                         </td>
                         <td
                           className={`py-2.5 font-mono font-semibold tabular-nums ${
-                            row.cur !== row.req ? 'text-[#B7791F]' : 'text-[#1E2923]'
+                            row.cur !== row.req ? 'text-[#B45309]' : 'text-[#161513]'
                           }`}
                           dir="ltr"
                         >
@@ -322,20 +322,20 @@ export function ReportDetail() {
               </div>
 
               {isAdmin && (
-                <div className="mt-5 flex flex-col gap-3 border-t border-[#E2E8E4] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-5 flex flex-col gap-3 border-t border-[#E6E3DC] pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <input
                     type="text"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="سبب الرفض (في حال عدم الموافقة)..."
-                    className="flex-1 rounded-lg border border-[#E2E8E4] px-3 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                    className="flex-1 rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
                   />
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={handleRejectPending}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#DC3545]/40 bg-white px-4 py-2 text-xs font-semibold text-[#DC3545] hover:bg-[#DC3545]/5 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C]/40 bg-white px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/5 disabled:opacity-50"
                     >
                       <XCircle className="h-4 w-4" />
                       <span>رفض الطلب</span>
@@ -344,7 +344,7 @@ export function ReportDetail() {
                       type="button"
                       disabled={busy}
                       onClick={handleApprovePending}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#198754] px-4 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       <span>اعتماد وتطبيق التعديل</span>
@@ -359,12 +359,12 @@ export function ReportDetail() {
 
       {/* Amendment Form Drawer/Panel */}
       {editOpen && (
-        <form onSubmit={handleAmendSubmit} className="space-y-5 rounded-xl border border-[#123D2C]/30 bg-white p-6">
+        <form onSubmit={handleAmendSubmit} className="space-y-5 rounded-xl border border-[#111111]/30 bg-white p-6">
           <div>
-            <h3 className="text-sm font-bold text-[#123D2C]">
+            <h3 className="text-sm font-bold text-[#111111]">
               {isAdmin ? 'نموذج التعديل الإداري المعتمد' : 'رفع طلب تعديل تقرير إلى مدير النظام'}
             </h3>
-            <p className="mt-0.5 text-xs text-[#64746C]">
+            <p className="mt-0.5 text-xs text-[#6E6A63]">
               يتم الاحتفاظ بالقيم الأصلية للتقرير بشكل دائم وتوثيق كافة الفروقات في سجل التدقيق.
             </p>
           </div>
@@ -377,7 +377,7 @@ export function ReportDetail() {
               { label: 'الإيداع (ر.س)', value: depStr, set: setDepStr },
             ].map((f) => (
               <div key={f.label}>
-                <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">{f.label}</label>
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">{f.label}</label>
                 <input
                   type="number"
                   step="0.01"
@@ -386,28 +386,28 @@ export function ReportDetail() {
                   required
                   value={f.value}
                   onChange={(e) => f.set(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 rounded-lg bg-[#F5F7F5] p-4 text-xs sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 rounded-lg bg-[#F6F5F2] p-4 text-xs sm:grid-cols-3">
             <div>
-              <span className="text-[#64746C]">إجمالي المبيعات الجديد:</span>
-              <p className="mt-1 font-mono text-sm font-bold text-[#123D2C]" dir="ltr">
+              <span className="text-[#6E6A63]">إجمالي المبيعات الجديد:</span>
+              <p className="mt-1 font-mono text-sm font-bold text-[#111111]" dir="ltr">
                 {formatSARFromHalalas(previewCalc.totalSalesHalalas)}
               </p>
             </div>
             <div>
-              <span className="text-[#64746C]">صافي المبيعات الجديد:</span>
-              <p className="mt-1 font-mono text-sm font-bold text-[#198754]" dir="ltr">
+              <span className="text-[#6E6A63]">صافي المبيعات الجديد:</span>
+              <p className="mt-1 font-mono text-sm font-bold text-[#15803D]" dir="ltr">
                 {formatSARFromHalalas(previewCalc.netSalesHalalas)}
               </p>
             </div>
             <div>
-              <span className="text-[#64746C]">فرق الإيداع الجديد:</span>
-              <p className="mt-1 font-mono text-sm font-bold text-[#DC3545]" dir="ltr">
+              <span className="text-[#6E6A63]">فرق الإيداع الجديد:</span>
+              <p className="mt-1 font-mono text-sm font-bold text-[#B91C1C]" dir="ltr">
                 {formatSARFromHalalas(previewCalc.depositDifferenceHalalas)}
               </p>
             </div>
@@ -415,7 +415,7 @@ export function ReportDetail() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">سبب التعديل (إلزامي)</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">سبب التعديل (إلزامي)</label>
               <input
                 type="text"
                 required
@@ -423,17 +423,17 @@ export function ReportDetail() {
                 value={reasonStr}
                 onChange={(e) => setReasonStr(e.target.value)}
                 placeholder="مثال: تصحيح إيصال إيداع بنكي بعد المطابقة..."
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">ملاحظات التقرير</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">ملاحظات التقرير</label>
               <input
                 type="text"
                 maxLength={1000}
                 value={notesStr}
                 onChange={(e) => setNotesStr(e.target.value)}
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
           </div>
@@ -442,14 +442,14 @@ export function ReportDetail() {
             <button
               type="button"
               onClick={() => setEditOpen(false)}
-              className="rounded-lg border border-[#E2E8E4] px-4 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+              className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
             >
               إلغاء
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-[#123D2C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+              className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
             >
               {busy ? 'جاري الحفظ...' : isAdmin ? 'حفظ واعتماد التعديل' : 'إرسال طلب التعديل'}
             </button>
@@ -459,13 +459,13 @@ export function ReportDetail() {
 
       {/* Current Financial Values + Original Values Comparison */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-6 lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-[#E2E8E4] pb-3">
-            <h3 className="text-sm font-bold text-[#1E2923]">التفاصيل المالية الحالية</h3>
-            <span className="font-mono text-xs text-[#64746C]">الإصدار v{report.amendmentVersion + 1}</span>
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-6 lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
+            <h3 className="text-sm font-bold text-[#161513]">التفاصيل المالية الحالية</h3>
+            <span className="font-mono text-xs text-[#6E6A63]">الإصدار v{report.amendmentVersion + 1}</span>
           </div>
 
-          <div className="mt-4 divide-y divide-[#E2E8E4]">
+          <div className="mt-4 divide-y divide-[#E6E3DC]">
             {[
               { label: 'مبيعات الكاش', val: report.cashHalalas, orig: report.originalValues.cashHalalas },
               { label: 'مبيعات الشبكة', val: report.cardHalalas, orig: report.originalValues.cardHalalas },
@@ -476,24 +476,24 @@ export function ReportDetail() {
               { label: 'فرق الإيداع (كاش − إيداع)', val: report.depositDifferenceHalalas, orig: report.originalValues.depositDifferenceHalalas, warn: report.depositDifferenceHalalas !== 0 },
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between py-3 text-sm">
-                <span className={row.bold ? 'font-bold text-[#1E2923]' : 'text-[#64746C]'}>{row.label}</span>
+                <span className={row.bold ? 'font-bold text-[#161513]' : 'text-[#6E6A63]'}>{row.label}</span>
                 <div className="text-left">
                   <span
                     dir="ltr"
                     className={`font-mono tabular-nums ${
                       row.warn
-                        ? 'font-bold text-[#DC3545]'
+                        ? 'font-bold text-[#B91C1C]'
                         : row.green
-                          ? 'font-bold text-[#198754]'
+                          ? 'font-bold text-[#15803D]'
                           : row.bold
-                            ? 'font-bold text-[#123D2C]'
-                            : 'text-[#1E2923]'
+                            ? 'font-bold text-[#111111]'
+                            : 'text-[#161513]'
                     }`}
                   >
                     {formatSARFromHalalas(row.val)}
                   </span>
                   {report.amendmentVersion > 0 && row.orig !== row.val && (
-                    <span className="mr-2 block font-mono text-[11px] text-[#64746C] line-through" dir="ltr">
+                    <span className="mr-2 block font-mono text-[11px] text-[#6E6A63] line-through" dir="ltr">
                       الأصل: {formatSARFromHalalas(row.orig)}
                     </span>
                   )}
@@ -503,24 +503,24 @@ export function ReportDetail() {
           </div>
 
           {report.notes && (
-            <div className="mt-5 rounded-lg bg-[#F5F7F5] p-4">
-              <p className="text-xs font-semibold text-[#1E2923]">ملاحظات التقرير</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#64746C]">{report.notes}</p>
+            <div className="mt-5 rounded-lg bg-[#F6F5F2] p-4">
+              <p className="text-xs font-semibold text-[#161513]">ملاحظات التقرير</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">{report.notes}</p>
             </div>
           )}
 
           {report.amendmentReason && (
-            <div className="mt-3 rounded-lg border border-[#C5A45A]/35 bg-[#C5A45A]/8 p-4">
-              <p className="text-xs font-semibold text-[#1E2923]">آخر سبب تعديل مسجّل</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#64746C]">{report.amendmentReason}</p>
+            <div className="mt-3 rounded-lg border border-[#C6B697]/35 bg-[#C6B697]/8 p-4">
+              <p className="text-xs font-semibold text-[#161513]">آخر سبب تعديل مسجّل</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">{report.amendmentReason}</p>
             </div>
           )}
         </div>
 
         {/* Original Values & Audit History */}
         <div className="space-y-6 lg:col-span-5">
-          <div className="rounded-xl border border-[#E2E8E4] bg-white p-6">
-            <h3 className="border-b border-[#E2E8E4] pb-3 text-sm font-bold text-[#1E2923]">
+          <div className="rounded-xl border border-[#E6E3DC] bg-white p-6">
+            <h3 className="border-b border-[#E6E3DC] pb-3 text-sm font-bold text-[#161513]">
               القيم الأصلية عند أول إرسال (غير قابلة للحذف)
             </h3>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
@@ -532,9 +532,9 @@ export function ReportDetail() {
                 { label: 'إجمالي المبيعات الأصلي', val: report.originalValues.totalSalesHalalas },
                 { label: 'صافي المبيعات الأصلي', val: report.originalValues.netSalesHalalas },
               ].map((item) => (
-                <div key={item.label} className="rounded-lg bg-[#F5F7F5] p-3">
-                  <dt className="text-[#64746C]">{item.label}</dt>
-                  <dd className="mt-1 font-mono font-semibold text-[#1E2923] tabular-nums" dir="ltr">
+                <div key={item.label} className="rounded-lg bg-[#F6F5F2] p-3">
+                  <dt className="text-[#6E6A63]">{item.label}</dt>
+                  <dd className="mt-1 font-mono font-semibold text-[#161513] tabular-nums" dir="ltr">
                     {formatSARFromHalalas(item.val)}
                   </dd>
                 </div>
@@ -543,27 +543,27 @@ export function ReportDetail() {
           </div>
 
           {isAdmin && (
-            <div className="rounded-xl border border-[#E2E8E4] bg-white p-6">
-              <div className="flex items-center gap-2 border-b border-[#E2E8E4] pb-3">
-                <History className="h-4 w-4 text-[#123D2C]" />
-                <h3 className="text-sm font-bold text-[#1E2923]">سجل التعديلات لهذا التقرير</h3>
+            <div className="rounded-xl border border-[#E6E3DC] bg-white p-6">
+              <div className="flex items-center gap-2 border-b border-[#E6E3DC] pb-3">
+                <History className="h-4 w-4 text-[#111111]" />
+                <h3 className="text-sm font-bold text-[#161513]">سجل التعديلات لهذا التقرير</h3>
               </div>
               {history.length === 0 ? (
-                <p className="mt-4 text-xs text-[#64746C]">لا توجد أحداث تدقيق مسجلة بعد.</p>
+                <p className="mt-4 text-xs text-[#6E6A63]">لا توجد أحداث تدقيق مسجلة بعد.</p>
               ) : (
                 <div className="mt-4 space-y-3">
                   {history.map((log) => (
-                    <div key={log.auditId} className="rounded-lg border border-[#E2E8E4] p-3.5 text-xs">
+                    <div key={log.auditId} className="rounded-lg border border-[#E6E3DC] p-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#123D2C]">
+                        <span className="font-semibold text-[#111111]">
                           {AUDIT_ACTION_LABELS[log.action] || log.action}
                         </span>
-                        <span className="font-mono text-[10px] text-[#64746C]">
+                        <span className="font-mono text-[10px] text-[#6E6A63]">
                           {formatRiyadhDateTime(log.timestamp)}
                         </span>
                       </div>
-                      <p className="mt-1 text-[#64746C]">بواسطة: {log.actorName}</p>
-                      {log.reason && <p className="mt-1 text-[#1E2923]">السبب: {log.reason}</p>}
+                      <p className="mt-1 text-[#6E6A63]">بواسطة: {log.actorName}</p>
+                      {log.reason && <p className="mt-1 text-[#161513]">السبب: {log.reason}</p>}
                     </div>
                   ))}
                 </div>

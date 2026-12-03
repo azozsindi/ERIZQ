@@ -393,10 +393,10 @@ export function BranchManagement() {
   return (
     <div className="space-y-6">
       {/* Header Summary */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#E2E8E4] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#1E2923]">الفروع وحسابات الدخول</h2>
-          <p className="mt-1 text-xs text-[#64746C]">
+          <h2 className="text-base font-bold text-[#161513]">الفروع وحسابات الدخول</h2>
+          <p className="mt-1 text-xs text-[#6E6A63]">
             كل فرع له اسم مستخدم وكلمة مرور خاصة به · الإجمالي: {branches.length} · نشط: {activeCount}
           </p>
         </div>
@@ -404,7 +404,7 @@ export function BranchManagement() {
           <button
             type="button"
             onClick={() => void copyBranchPortalLink()}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8E4] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#123D2C] transition-colors hover:bg-[#F5F7F5] whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F6F5F2] whitespace-nowrap"
           >
             <Copy className="h-4 w-4" />
             <span>نسخ رابط بوابة الفروع</span>
@@ -412,7 +412,7 @@ export function BranchManagement() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D5B40] whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#262421] whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>إضافة فرع ويوزر</span>
@@ -422,21 +422,21 @@ export function BranchManagement() {
 
       {/* Branches Grid */}
       {loading ? (
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center text-sm text-[#64746C]">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
           جاري تحميل قائمة الفروع...
         </div>
       ) : branches.length === 0 ? (
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-12 text-center">
-          <Building2 className="mx-auto h-10 w-10 text-[#C5A45A]" />
-          <h3 className="mt-3 text-base font-bold text-[#1E2923]">لا توجد فروع مضافة حتى الآن</h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#64746C]">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-12 text-center">
+          <Building2 className="mx-auto h-10 w-10 text-[#C6B697]" />
+          <h3 className="mt-3 text-base font-bold text-[#161513]">لا توجد فروع مضافة حتى الآن</h3>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6E6A63]">
             أضف أول فرع باختيار اسم الفرع + اسم المستخدم + كلمة المرور في خطوة واحدة فقط، وسيصبح جاهزاً فوراً لتسجيل
             الدخول من بوابة الفروع.
           </p>
           <button
             type="button"
             onClick={openCreateModal}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1D5B40]"
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#262421]"
           >
             <Plus className="h-4 w-4" />
             <span>إضافة أول فرع ويوزر</span>
@@ -450,17 +450,17 @@ export function BranchManagement() {
             return (
               <div
                 key={branch.branchId}
-                className="flex flex-col justify-between rounded-xl border border-[#E2E8E4] bg-white p-5"
+                className="flex flex-col justify-between rounded-xl border border-[#E6E3DC] bg-white p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-bold text-[#1E2923]">{branch.branchName}</h3>
+                      <h3 className="text-base font-bold text-[#161513]">{branch.branchName}</h3>
                       {linkedUser ? (
-                        <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#1D5B40]">
+                        <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#262421]">
                           <UserCheck className="h-3.5 w-3.5" />
                           <span>يوزر الدخول:</span>
-                          <strong className="font-mono text-[#123D2C]" dir="ltr">
+                          <strong className="font-mono text-[#111111]" dir="ltr">
                             @{linkedUser.username}
                           </strong>
                         </p>
@@ -468,7 +468,7 @@ export function BranchManagement() {
                         <button
                           type="button"
                           onClick={() => openAttachAccountModal(branch)}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-[#C5A45A] bg-[#C5A45A]/10 px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#C5A45A]/20"
+                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#C6B697]/10 px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#C6B697]/20"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                           <span>إنشاء يوزر لهذا الفرع</span>
@@ -478,28 +478,28 @@ export function BranchManagement() {
                     <ActiveStatusText status={branch.status} />
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E2E8E4] pt-4 text-xs">
+                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E6E3DC] pt-4 text-xs">
                     <div>
-                      <span className="text-[#64746C]">إجمالي المبيعات</span>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-[#123D2C] tabular-nums" dir="ltr">
+                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <p className="mt-0.5 font-mono text-sm font-bold text-[#111111] tabular-nums" dir="ltr">
                         {formatSARFromHalalas(stat.totalSales)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[#64746C]">عدد التقارير</span>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-[#1E2923] tabular-nums">
+                      <span className="text-[#6E6A63]">عدد التقارير</span>
+                      <p className="mt-0.5 font-mono text-sm font-bold text-[#161513] tabular-nums">
                         {stat.count} تقرير
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8E4] pt-4 text-xs">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E3DC] pt-4 text-xs">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => openEditModal(branch)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8E4] px-2.5 py-1.5 font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 font-medium text-[#161513] hover:bg-[#F6F5F2]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       <span>تعديل الاسم</span>
@@ -509,8 +509,8 @@ export function BranchManagement() {
                       onClick={() => setToggleTarget(branch)}
                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium ${
                         branch.status === 'active'
-                          ? 'border-[#DC3545]/30 text-[#DC3545] hover:bg-[#DC3545]/5'
-                          : 'border-[#198754]/30 text-[#198754] hover:bg-[#198754]/5'
+                          ? 'border-[#B91C1C]/30 text-[#B91C1C] hover:bg-[#B91C1C]/5'
+                          : 'border-[#15803D]/30 text-[#15803D] hover:bg-[#15803D]/5'
                       }`}
                     >
                       <Power className="h-3.5 w-3.5" />
@@ -523,21 +523,21 @@ export function BranchManagement() {
                       type="button"
                       onClick={() => void copySubmissionLink(branch)}
                       title="نسخ رابط دخول الفرع"
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[#1D5B40] hover:bg-[#123D2C]/5"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[#262421] hover:bg-[#111111]/5"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       <span>رابط الدخول</span>
                     </button>
                     <Link
                       to={`/reports?branch=${branch.branchId}`}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-semibold text-[#123D2C] hover:bg-[#123D2C]/5"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-semibold text-[#111111] hover:bg-[#111111]/5"
                     >
                       <span>السجل</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                   </div>
                 </div>
-                <p className="mt-2 font-mono text-[10px] text-[#64746C]">
+                <p className="mt-2 font-mono text-[10px] text-[#6E6A63]">
                   أُنشئ: {formatRiyadhDateTime(branch.createdAt)}
                 </p>
               </div>
@@ -549,27 +549,27 @@ export function BranchManagement() {
       {/* Create Branch + User Modal (3 simple fields only) */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#123D2C]/35 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleCreateBranchWithUser}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#E2E8E4] bg-white p-6 shadow-xl"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8E4] pb-3">
-              <h3 className="text-base font-bold text-[#1E2923]">إضافة فرع جديد مع يوزر</h3>
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
+              <h3 className="text-base font-bold text-[#161513]">إضافة فرع جديد مع يوزر</h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="rounded-lg p-1 text-[#64746C] hover:bg-[#F5F7F5]"
+                className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">اسم الفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
               <input
                 type="text"
                 required
@@ -578,12 +578,12 @@ export function BranchManagement() {
                 value={branchName}
                 onChange={(e) => setBranchName(e.target.value)}
                 placeholder="مثال: فرع العرب مول"
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2.5 text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
                 اسم المستخدم للفرع (إنجليزي بدون مسافات)
               </label>
               <input
@@ -595,14 +595,14 @@ export function BranchManagement() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="branch01"
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2.5 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">كلمة المرور للفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور للفرع</label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64746C]" />
+                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   type="password"
                   required
@@ -611,23 +611,23 @@ export function BranchManagement() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E2E8E4] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-[#E2E8E4] pt-4">
+            <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="rounded-lg border border-[#E2E8E4] px-4 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+                className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#123D2C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+                className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
                 {saving ? 'جاري الإنشاء...' : 'حفظ الفرع واليوزر'}
               </button>
@@ -639,27 +639,27 @@ export function BranchManagement() {
       {/* Edit Branch Name Modal */}
       {editingBranch && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#123D2C]/35 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleSaveEditBranch}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#E2E8E4] bg-white p-6 shadow-xl"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8E4] pb-3">
-              <h3 className="text-base font-bold text-[#1E2923]">تعديل اسم الفرع</h3>
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
+              <h3 className="text-base font-bold text-[#161513]">تعديل اسم الفرع</h3>
               <button
                 type="button"
                 onClick={() => setEditingBranch(null)}
-                className="rounded-lg p-1 text-[#64746C] hover:bg-[#F5F7F5]"
+                className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">اسم الفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
               <input
                 type="text"
                 required
@@ -667,22 +667,22 @@ export function BranchManagement() {
                 maxLength={100}
                 value={branchName}
                 onChange={(e) => setBranchName(e.target.value)}
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2.5 text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-[#E2E8E4] pt-4">
+            <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
               <button
                 type="button"
                 onClick={() => setEditingBranch(null)}
-                className="rounded-lg border border-[#E2E8E4] px-4 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+                className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#123D2C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+                className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
                 {saving ? 'جاري الحفظ...' : 'حفظ التعديل'}
               </button>
@@ -694,29 +694,29 @@ export function BranchManagement() {
       {/* Attach User Account to Existing Branch Modal */}
       {attachAccountBranch && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#123D2C]/35 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleAttachAccount}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#E2E8E4] bg-white p-6 shadow-xl"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8E4] pb-3">
-              <h3 className="text-base font-bold text-[#1E2923]">
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
+              <h3 className="text-base font-bold text-[#161513]">
                 إنشاء يوزر لفرع {attachAccountBranch.branchName}
               </h3>
               <button
                 type="button"
                 onClick={() => setAttachAccountBranch(null)}
-                className="rounded-lg p-1 text-[#64746C] hover:bg-[#F5F7F5]"
+                className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
                 اسم المستخدم للفرع (إنجليزي بدون مسافات)
               </label>
               <input
@@ -728,14 +728,14 @@ export function BranchManagement() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="branch01"
-                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2.5 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">كلمة المرور</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور</label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64746C]" />
+                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   type="password"
                   required
@@ -744,23 +744,23 @@ export function BranchManagement() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E2E8E4] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-[#E2E8E4] pt-4">
+            <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
               <button
                 type="button"
                 onClick={() => setAttachAccountBranch(null)}
-                className="rounded-lg border border-[#E2E8E4] px-4 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5]"
+                className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#123D2C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+                className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
                 {saving ? 'جاري الإنشاء...' : 'إنشاء اليوزر'}
               </button>

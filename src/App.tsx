@@ -21,8 +21,8 @@ function RoleHomeRedirect() {
   const { profile, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7F5]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#123D2C] border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F5F2]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#111111] border-t-transparent" />
       </div>
     );
   }

@@ -243,10 +243,10 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Filter & Actions Bar */}
-      <section className="rounded-xl border border-[#E2E8E4] bg-white p-4 sm:p-5">
+      <section className="rounded-xl border border-[#E6E3DC] bg-white p-4 sm:p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-lg bg-[#F5F7F5] p-1">
+            <div className="flex max-w-full items-center overflow-x-auto rounded-xl bg-[#F6F5F2] p-1">
               {(
                 [
                   { id: 'today', label: 'اليوم' },
@@ -262,8 +262,8 @@ export function Dashboard() {
                   onClick={() => applyPreset(tab.id)}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     preset === tab.id
-                      ? 'bg-[#123D2C] text-white'
-                      : 'text-[#64746C] hover:text-[#1E2923]'
+                      ? 'bg-[#111111] text-white'
+                      : 'text-[#6E6A63] hover:text-[#161513]'
                   }`}
                 >
                   {tab.label}
@@ -278,16 +278,16 @@ export function Dashboard() {
                   value={startDate}
                   max={endDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                  className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-1.5 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
-                <span className="text-xs text-[#64746C]">إلى</span>
+                <span className="text-xs text-[#6E6A63]">إلى</span>
                 <input
                   type="date"
                   value={endDate}
                   min={startDate}
                   max={todayIso}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                  className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-1.5 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             )}
@@ -296,7 +296,7 @@ export function Dashboard() {
               <select
                 value={selectedBranchId}
                 onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513] focus:border-[#111111] focus:outline-none"
               >
                 <option value="all">جميع الفروع ({branches.length})</option>
                 {branches.map((b) => (
@@ -313,7 +313,7 @@ export function Dashboard() {
               type="button"
               onClick={() => void loadData()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2] whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>تحديث</span>
@@ -322,7 +322,7 @@ export function Dashboard() {
               type="button"
               onClick={handleExportExcel}
               disabled={exporting || filteredReports.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#123D2C] hover:bg-[#F5F7F5] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#111111] hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{exporting ? 'جاري التصدير...' : 'تصدير Excel'}</span>
@@ -331,7 +331,7 @@ export function Dashboard() {
               type="button"
               onClick={handlePrintPdf}
               disabled={filteredReports.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] disabled:opacity-50 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>طباعة / PDF</span>
@@ -342,18 +342,18 @@ export function Dashboard() {
 
       {/* Admin Empty-Setup Prompt when no branches exist yet */}
       {!loading && profile?.role === 'admin' && branches.length === 0 && (
-        <section className="rounded-xl border border-[#C5A45A]/50 bg-white p-6">
+        <section className="rounded-xl border border-[#C6B697]/50 bg-white p-6">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-base font-bold text-[#123D2C]">ابدأ بإعداد فروع ERIZQ</h2>
-              <p className="mt-1 text-sm text-[#64746C]">
+              <h2 className="text-base font-bold text-[#111111]">ابدأ بإعداد فروع ERIZQ</h2>
+              <p className="mt-1 text-sm text-[#6E6A63]">
                 لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن الموظفون من إرسال تقارير المبيعات
                 اليومية.
               </p>
             </div>
             <Link
               to="/branches"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D5B40] whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#262421] whitespace-nowrap"
             >
               <Building2 className="h-4 w-4" />
               <span>إضافة أول فرع</span>
@@ -362,14 +362,14 @@ export function Dashboard() {
         </section>
       )}
 
-      {/* 6 Main KPI Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* 6 Main KPI Cards — 2 cols on mobile, 3 on tablet, 6 on wide PC */}
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {[
           {
             label: 'إجمالي المبيعات',
             value: formatSARFromHalalas(kpis.totalSales),
             meta: `${filteredReports.length} تقرير`,
-            accent: 'text-[#123D2C]',
+            accent: 'text-[#111111]',
           },
           {
             label: 'إجمالي الكاش',
@@ -378,7 +378,7 @@ export function Dashboard() {
               kpis.totalSales > 0
                 ? `${Math.round((kpis.cash / kpis.totalSales) * 100)}% من المبيعات`
                 : '0% من المبيعات',
-            accent: 'text-[#1E2923]',
+            accent: 'text-[#161513]',
           },
           {
             label: 'إجمالي الشبكة',
@@ -387,7 +387,7 @@ export function Dashboard() {
               kpis.totalSales > 0
                 ? `${Math.round((kpis.card / kpis.totalSales) * 100)}% من المبيعات`
                 : '0% من المبيعات',
-            accent: 'text-[#1D5B40]',
+            accent: 'text-[#262421]',
           },
           {
             label: 'إجمالي المصروفات',
@@ -396,7 +396,7 @@ export function Dashboard() {
               kpis.totalSales > 0
                 ? `${((kpis.expenses / kpis.totalSales) * 100).toFixed(1)}% من المبيعات`
                 : '—',
-            accent: 'text-[#B7791F]',
+            accent: 'text-[#B45309]',
           },
           {
             label: 'إجمالي الإيداعات',
@@ -405,28 +405,28 @@ export function Dashboard() {
               kpis.depositDiff === 0
                 ? 'مطابق للكاش تماماً'
                 : `فرق: ${formatSARFromHalalas(kpis.depositDiff)}`,
-            accent: kpis.depositDiff !== 0 ? 'text-[#DC3545]' : 'text-[#1E2923]',
+            accent: kpis.depositDiff !== 0 ? 'text-[#B91C1C]' : 'text-[#161513]',
           },
           {
             label: 'صافي المبيعات',
             value: formatSARFromHalalas(kpis.netSales),
             meta: 'بعد خصم المصروفات',
-            accent: 'text-[#198754]',
+            accent: 'text-[#15803D]',
           },
         ].map((card) => (
           <div
             key={card.label}
-            className="flex flex-col justify-between rounded-xl border border-[#E2E8E4] bg-white p-5"
+            className="flex flex-col justify-between rounded-2xl border border-[#E6E3DC] bg-white p-3.5 sm:p-5"
           >
-            <p className="text-xs font-medium text-[#64746C]">{card.label}</p>
+            <p className="text-[11px] font-medium text-[#6E6A63] sm:text-xs">{card.label}</p>
             {loading ? (
-              <div className="mt-3 h-7 w-28 animate-pulse rounded bg-[#F5F7F5]" />
+              <div className="mt-2.5 h-6 w-24 animate-pulse rounded bg-[#F6F5F2] sm:h-7 sm:w-28" />
             ) : (
-              <p className={`mt-2.5 font-mono text-lg font-bold tabular-nums ${card.accent}`} dir="ltr">
+              <p className={`mt-2 font-mono text-sm font-bold tabular-nums sm:text-lg ${card.accent}`} dir="ltr">
                 {card.value}
               </p>
             )}
-            <p className="mt-2 text-[11px] text-[#64746C]">{card.meta}</p>
+            <p className="mt-1.5 truncate text-[10px] text-[#6E6A63] sm:text-[11px]">{card.meta}</p>
           </div>
         ))}
       </section>
@@ -436,19 +436,19 @@ export function Dashboard() {
         <section className="rounded-xl border border-[#D69E2E]/40 bg-white p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B7791F]" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
               <div>
-                <h2 className="text-sm font-bold text-[#1E2923]">
+                <h2 className="text-sm font-bold text-[#161513]">
                   تقارير بانتظار اعتماد التعديل ({pendingApprovalReports.length})
                 </h2>
-                <p className="mt-0.5 text-xs text-[#64746C]">
+                <p className="mt-0.5 text-xs text-[#6E6A63]">
                   توجد طلبات تعديل مرفوعة من مديري الفروع وتحتاج إلى مراجعة واعتماد الإدارة.
                 </p>
               </div>
             </div>
             <Link
               to="/reports?status=pending_approval"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] whitespace-nowrap"
             >
               <span>مراجعة الطلبات</span>
               <ArrowUpLeft className="h-3.5 w-3.5" />
@@ -460,23 +460,23 @@ export function Dashboard() {
       {/* Charts Row */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Daily Sales Trend */}
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-7">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#1E2923]">اتجاه المبيعات اليومية وصافي المبيعات</h2>
-              <p className="mt-0.5 text-xs text-[#64746C]">
+              <h2 className="text-sm font-bold text-[#161513]">اتجاه المبيعات اليومية وصافي المبيعات</h2>
+              <p className="mt-0.5 text-xs text-[#6E6A63]">
                 الفترة من {startDate} إلى {endDate} (بالريال السعودي)
               </p>
             </div>
           </div>
 
           {dailyTrendData.length === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center rounded-lg bg-[#F5F7F5] text-center">
-              <p className="text-sm font-medium text-[#1E2923]">لا توجد بيانات مبيعات ضمن الفترة المختارة</p>
-              <p className="mt-1 text-xs text-[#64746C]">ستظهر الرسوم البيانية فور إرسال التقارير اليومية من الفروع.</p>
+            <div className="flex h-64 flex-col items-center justify-center rounded-lg bg-[#F6F5F2] text-center">
+              <p className="text-sm font-medium text-[#161513]">لا توجد بيانات مبيعات ضمن الفترة المختارة</p>
+              <p className="mt-1 text-xs text-[#6E6A63]">ستظهر الرسوم البيانية فور إرسال التقارير اليومية من الفروع.</p>
               <Link
                 to="/submit-report"
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40]"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421]"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>إضافة تقرير يومي</span>
@@ -488,22 +488,22 @@ export function Dashboard() {
                 <AreaChart data={dailyTrendData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="erizqTotalFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#123D2C" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#123D2C" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#111111" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#111111" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="erizqNetFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#C5A45A" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#C5A45A" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#C6B697" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#C6B697" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64746C' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
                     formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
                     contentStyle={{
                       borderRadius: '8px',
-                      border: '1px solid #E2E8E4',
+                      border: '1px solid #E6E3DC',
                       fontSize: '12px',
                       direction: 'rtl',
                     }}
@@ -513,7 +513,7 @@ export function Dashboard() {
                     type="monotone"
                     dataKey="totalSales"
                     name="إجمالي المبيعات"
-                    stroke="#123D2C"
+                    stroke="#111111"
                     strokeWidth={2}
                     fill="url(#erizqTotalFill)"
                   />
@@ -521,7 +521,7 @@ export function Dashboard() {
                     type="monotone"
                     dataKey="netSales"
                     name="صافي المبيعات"
-                    stroke="#C5A45A"
+                    stroke="#C6B697"
                     strokeWidth={2}
                     fill="url(#erizqNetFill)"
                   />
@@ -532,16 +532,16 @@ export function Dashboard() {
         </div>
 
         {/* Cash vs Card & Branch Comparison */}
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-5">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-5">
           <div className="mb-4">
-            <h2 className="text-sm font-bold text-[#1E2923]">
+            <h2 className="text-sm font-bold text-[#161513]">
               {profile?.role === 'admin' ? 'أداء الفروع (إجمالي مقابل صافي المبيعات)' : 'مقارنة الكاش مقابل الشبكة'}
             </h2>
-            <p className="mt-0.5 text-xs text-[#64746C]">مشتق مباشرة من سجلات Cloud Firestore</p>
+            <p className="mt-0.5 text-xs text-[#6E6A63]">مشتق مباشرة من سجلات Cloud Firestore</p>
           </div>
 
           {(profile?.role === 'admin' ? branchPerformanceData : dailyTrendData).length === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-lg bg-[#F5F7F5] text-xs text-[#64746C]">
+            <div className="flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
               لا توجد بيانات للمقارنة في الفترة المحددة.
             </div>
           ) : (
@@ -549,29 +549,29 @@ export function Dashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 {profile?.role === 'admin' ? (
                   <BarChart data={branchPerformanceData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                    <XAxis dataKey="branchName" tick={{ fontSize: 11, fill: '#64746C' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                    <XAxis dataKey="branchName" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <Tooltip
                       formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
-                      contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8E4', fontSize: '12px' }}
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E6E3DC', fontSize: '12px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#123D2C" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="netSales" name="صافي المبيعات" fill="#C5A45A" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#111111" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="netSales" name="صافي المبيعات" fill="#C6B697" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 ) : (
                   <BarChart data={dailyTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64746C' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <Tooltip
                       formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
-                      contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8E4', fontSize: '12px' }}
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E6E3DC', fontSize: '12px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="cash" name="الكاش" fill="#123D2C" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="card" name="الشبكة" fill="#C5A45A" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="cash" name="الكاش" fill="#111111" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="card" name="الشبكة" fill="#C6B697" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 )}
               </ResponsiveContainer>
@@ -583,27 +583,27 @@ export function Dashboard() {
       {/* Missing Branch Reports Detection + Recent Reports */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Missing Branch Reports Detection */}
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 xl:col-span-5">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 xl:col-span-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#1E2923]">رصد التقارير المفقودة للفروع</h2>
-              <p className="mt-0.5 text-xs text-[#64746C]">
+              <h2 className="text-sm font-bold text-[#161513]">رصد التقارير المفقودة للفروع</h2>
+              <p className="mt-0.5 text-xs text-[#6E6A63]">
                 {formatArabicDate(checkDate)} · غير المرسلة: {missingCount}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-[#64746C]" />
+              <Calendar className="h-4 w-4 text-[#6E6A63]" />
               <input
                 type="date"
                 value={checkDate}
                 max={todayIso}
                 onChange={(e) => setCheckDate(e.target.value)}
-                className="rounded-lg border border-[#E2E8E4] px-2.5 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                className="rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-[#F5F7F5] p-1">
+          <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-[#F6F5F2] p-1">
             {(
               [
                 { id: 'all', label: `الكل (${missingDetectionRows.length})` },
@@ -618,8 +618,8 @@ export function Dashboard() {
                 onClick={() => setMissingFilter(f.id)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                   missingFilter === f.id
-                    ? 'bg-white text-[#123D2C] shadow-xs'
-                    : 'text-[#64746C] hover:text-[#1E2923]'
+                    ? 'bg-white text-[#111111] shadow-xs'
+                    : 'text-[#6E6A63] hover:text-[#161513]'
                 }`}
               >
                 {f.label}
@@ -629,7 +629,7 @@ export function Dashboard() {
 
           <div className="mt-4 overflow-x-auto">
             {filteredMissingRows.length === 0 ? (
-              <div className="rounded-lg bg-[#F5F7F5] py-8 text-center text-xs text-[#64746C]">
+              <div className="rounded-lg bg-[#F6F5F2] py-8 text-center text-xs text-[#6E6A63]">
                 {branches.length === 0
                   ? 'لا توجد فروع نشطة حالياً.'
                   : 'لا توجد فروع مطابقة لحالة التصفية في هذا التاريخ.'}
@@ -637,21 +637,21 @@ export function Dashboard() {
             ) : (
               <table className="w-full text-right text-xs">
                 <thead>
-                  <tr className="border-b border-[#E2E8E4] text-[#64746C]">
+                  <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
                     <th className="py-2.5 font-semibold">الفرع</th>
                     <th className="py-2.5 font-semibold">الحالة</th>
                     <th className="py-2.5 font-semibold">وقت الإرسال</th>
                     <th className="py-2.5 font-semibold">الموظف</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8E4]">
+                <tbody className="divide-y divide-[#E6E3DC]">
                   {filteredMissingRows.map((row) => (
-                    <tr key={row.branch.branchId} className="hover:bg-[#F5F7F5]/70">
-                      <td className="py-3 font-medium text-[#1E2923]">
+                    <tr key={row.branch.branchId} className="hover:bg-[#F6F5F2]/70">
+                      <td className="py-3 font-medium text-[#161513]">
                         {row.report ? (
                           <Link
                             to={`/reports/${row.report.reportId}`}
-                            className="hover:text-[#123D2C] hover:underline"
+                            className="hover:text-[#111111] hover:underline"
                           >
                             {row.branch.branchName}
                           </Link>
@@ -662,10 +662,10 @@ export function Dashboard() {
                       <td className="py-3">
                         <ReportStatusText status={row.status} />
                       </td>
-                      <td className="py-3 font-mono text-[#64746C] tabular-nums">
+                      <td className="py-3 font-mono text-[#6E6A63] tabular-nums">
                         {row.report ? formatRiyadhTimeOnly(row.report.submittedAt) : '—'}
                       </td>
-                      <td className="py-3 text-[#64746C]">
+                      <td className="py-3 text-[#6E6A63]">
                         {row.report?.employeeName || row.branch.managerName || '—'}
                       </td>
                     </tr>
@@ -677,70 +677,98 @@ export function Dashboard() {
         </div>
 
         {/* Recent Submitted Reports */}
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 xl:col-span-7">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 xl:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#1E2923]">أحدث التقارير المرسلة</h2>
-              <p className="mt-0.5 text-xs text-[#64746C]">اضغط على أي تقرير لعرض التفاصيل أو التعديل</p>
+              <h2 className="text-sm font-bold text-[#161513]">أحدث التقارير المرسلة</h2>
+              <p className="mt-0.5 text-xs text-[#6E6A63]">اضغط على أي تقرير لعرض التفاصيل أو التعديل</p>
             </div>
             <Link
               to="/reports"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#123D2C] hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] hover:underline whitespace-nowrap"
             >
               <span>عرض كافة التقارير</span>
               <ArrowUpLeft className="h-3.5 w-3.5" />
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
-            {filteredReports.length === 0 ? (
-              <div className="rounded-lg bg-[#F5F7F5] py-10 text-center text-xs text-[#64746C]">
-                لم يتم إرسال أي تقارير خلال الفترة المحددة.
-              </div>
-            ) : (
-              <table className="w-full text-right text-xs">
-                <thead>
-                  <tr className="border-b border-[#E2E8E4] text-[#64746C]">
-                    <th className="py-2.5 font-semibold">التاريخ</th>
-                    <th className="py-2.5 font-semibold">الفرع</th>
-                    <th className="py-2.5 font-semibold">إجمالي المبيعات</th>
-                    <th className="py-2.5 font-semibold">صافي المبيعات</th>
-                    <th className="py-2.5 font-semibold">فرق الإيداع</th>
-                    <th className="py-2.5 font-semibold">الحالة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8E4]">
-                  {filteredReports.slice(0, 8).map((rep) => (
-                    <tr key={rep.reportId} className="transition-colors hover:bg-[#F5F7F5]">
-                      <td className="py-3 font-mono text-[#64746C] tabular-nums">{rep.reportDate}</td>
-                      <td className="py-3 font-medium text-[#1E2923]">
-                        <Link to={`/reports/${rep.reportId}`} className="hover:text-[#123D2C] hover:underline">
-                          {rep.branchName}
-                        </Link>
-                      </td>
-                      <td className="py-3 font-mono font-semibold text-[#123D2C] tabular-nums" dir="ltr">
+          {filteredReports.length === 0 ? (
+            <div className="rounded-xl bg-[#F6F5F2] py-10 text-center text-xs text-[#6E6A63]">
+              لم يتم إرسال أي تقارير خلال الفترة المحددة.
+            </div>
+          ) : (
+            <>
+              {/* Mobile cards */}
+              <div className="divide-y divide-[#E6E3DC] sm:hidden">
+                {filteredReports.slice(0, 8).map((rep) => (
+                  <Link
+                    key={rep.reportId}
+                    to={`/reports/${rep.reportId}`}
+                    className="block py-3.5 transition-colors active:bg-[#F6F5F2]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-[#161513]">{rep.branchName}</p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#6E6A63] tabular-nums">{rep.reportDate}</p>
+                      </div>
+                      <ReportStatusText status={rep.status} />
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <span className="font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
                         {formatSARFromHalalas(rep.totalSalesHalalas)}
-                      </td>
-                      <td className="py-3 font-mono text-[#198754] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.netSalesHalalas)}
-                      </td>
-                      <td
-                        className={`py-3 font-mono tabular-nums ${
-                          rep.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#DC3545]' : 'text-[#64746C]'
-                        }`}
-                        dir="ltr"
-                      >
-                        {formatSARFromHalalas(rep.depositDifferenceHalalas)}
-                      </td>
-                      <td className="py-3">
-                        <ReportStatusText status={rep.status} />
-                      </td>
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
+                      <th className="py-2.5 font-semibold">التاريخ</th>
+                      <th className="py-2.5 font-semibold">الفرع</th>
+                      <th className="py-2.5 font-semibold">إجمالي المبيعات</th>
+                      <th className="py-2.5 font-semibold">صافي المبيعات</th>
+                      <th className="py-2.5 font-semibold">فرق الإيداع</th>
+                      <th className="py-2.5 font-semibold">الحالة</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6E3DC]">
+                    {filteredReports.slice(0, 8).map((rep) => (
+                      <tr key={rep.reportId} className="transition-colors hover:bg-[#F6F5F2]">
+                        <td className="py-3 font-mono text-[#6E6A63] tabular-nums">{rep.reportDate}</td>
+                        <td className="py-3 font-medium text-[#161513]">
+                          <Link to={`/reports/${rep.reportId}`} className="hover:text-[#111111] hover:underline">
+                            {rep.branchName}
+                          </Link>
+                        </td>
+                        <td className="py-3 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.totalSalesHalalas)}
+                        </td>
+                        <td className="py-3 font-mono text-[#15803D] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.netSalesHalalas)}
+                        </td>
+                        <td
+                          className={`py-3 font-mono tabular-nums ${
+                            rep.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#B91C1C]' : 'text-[#6E6A63]'
+                          }`}
+                          dir="ltr"
+                        >
+                          {formatSARFromHalalas(rep.depositDifferenceHalalas)}
+                        </td>
+                        <td className="py-3">
+                          <ReportStatusText status={rep.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       </section>
     </div>

@@ -41,17 +41,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       >
         {items.map((item) => {
           const styles = {
-            success: 'border-[#198754]/30 bg-white text-[#1E2923]',
-            error: 'border-[#DC3545]/30 bg-white text-[#1E2923]',
-            warning: 'border-[#D69E2E]/40 bg-white text-[#1E2923]',
-            info: 'border-[#123D2C]/25 bg-white text-[#1E2923]',
+            success: 'border-[#15803D]/30 bg-white text-[#161513]',
+            error: 'border-[#B91C1C]/30 bg-white text-[#161513]',
+            warning: 'border-[#D69E2E]/40 bg-white text-[#161513]',
+            info: 'border-[#111111]/25 bg-white text-[#161513]',
           }[item.variant];
 
           const icon = {
-            success: <CheckCircle2 className="h-5 w-5 shrink-0 text-[#198754]" />,
-            error: <AlertCircle className="h-5 w-5 shrink-0 text-[#DC3545]" />,
-            warning: <AlertCircle className="h-5 w-5 shrink-0 text-[#B7791F]" />,
-            info: <Info className="h-5 w-5 shrink-0 text-[#123D2C]" />,
+            success: <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" />,
+            error: <AlertCircle className="h-5 w-5 shrink-0 text-[#B91C1C]" />,
+            warning: <AlertCircle className="h-5 w-5 shrink-0 text-[#B45309]" />,
+            info: <Info className="h-5 w-5 shrink-0 text-[#111111]" />,
           }[item.variant];
 
           return (
@@ -61,16 +61,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <div className="mt-0.5">{icon}</div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#1E2923]">{item.title}</p>
+                <p className="text-sm font-semibold text-[#161513]">{item.title}</p>
                 {item.description && (
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#64746C]">{item.description}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#6E6A63]">{item.description}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
                 aria-label="إغلاق الإشعار"
-                className="rounded-md p-1 text-[#64746C] transition-colors hover:bg-[#F5F7F5] hover:text-[#1E2923]"
+                className="rounded-md p-1 text-[#6E6A63] transition-colors hover:bg-[#F6F5F2] hover:text-[#161513]"
               >
                 <X className="h-4 w-4" />
               </button>

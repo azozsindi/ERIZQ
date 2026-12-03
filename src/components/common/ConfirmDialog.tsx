@@ -28,30 +28,30 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#123D2C]/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-xl border border-[#E2E8E4] bg-white p-6 shadow-xl">
+      <div className="w-full max-w-md rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-base font-bold text-[#1E2923]">{title}</h2>
+          <h2 className="text-base font-bold text-[#161513]">{title}</h2>
           <button
             type="button"
             onClick={onCancel}
             disabled={loading}
             aria-label="إغلاق"
-            className="rounded-lg p-1 text-[#64746C] hover:bg-[#F5F7F5] hover:text-[#1E2923]"
+            className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2] hover:text-[#161513]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2.5 text-sm leading-relaxed text-[#64746C]">{description}</p>
+        <p className="mt-2.5 text-sm leading-relaxed text-[#6E6A63]">{description}</p>
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-4 py-2 text-sm font-medium text-[#1E2923] transition-colors hover:bg-[#F5F7F5] disabled:opacity-50"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-4 py-2 text-sm font-medium text-[#161513] transition-colors hover:bg-[#F6F5F2] disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -61,8 +61,8 @@ export function ConfirmDialog({
             disabled={loading}
             className={`rounded-lg px-4 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50 ${
               variant === 'danger'
-                ? 'bg-[#DC3545] hover:bg-[#B82836]'
-                : 'bg-[#123D2C] hover:bg-[#1D5B40]'
+                ? 'bg-[#B91C1C] hover:bg-[#B82836]'
+                : 'bg-[#111111] hover:bg-[#262421]'
             }`}
           >
             {loading ? 'جاري التنفيذ...' : confirmLabel}

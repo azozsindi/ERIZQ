@@ -204,16 +204,16 @@ export function DailyReports() {
   return (
     <div className="space-y-5">
       {/* Filters Card */}
-      <section className="rounded-xl border border-[#E2E8E4] bg-white p-5">
+      <section className="rounded-xl border border-[#E6E3DC] bg-white p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 lg:max-w-sm">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64746C]" />
+            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="بحث برقم التقرير، الفرع، الموظف، أو الملاحظات..."
-              className="w-full rounded-lg border border-[#E2E8E4] bg-white py-2 pl-3 pr-9 text-xs text-[#1E2923] placeholder:text-[#9AA59F] focus:border-[#123D2C] focus:outline-none"
+              className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2 pl-3 pr-9 text-xs text-[#161513] placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
             />
           </div>
 
@@ -222,7 +222,7 @@ export function DailyReports() {
               type="button"
               onClick={handleExcel}
               disabled={exporting || filtered.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#123D2C] hover:bg-[#F5F7F5] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#111111] hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>Excel</span>
@@ -231,7 +231,7 @@ export function DailyReports() {
               type="button"
               onClick={handleCsv}
               disabled={exporting || filtered.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
               <span>CSV</span>
@@ -240,7 +240,7 @@ export function DailyReports() {
               type="button"
               onClick={() => printReportsAsPdf(exportMeta)}
               disabled={filtered.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] disabled:opacity-50 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>PDF / طباعة</span>
@@ -253,7 +253,7 @@ export function DailyReports() {
             <select
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+              className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
             >
               <option value="all">كل الفروع</option>
               {branches.map((b) => (
@@ -267,7 +267,7 @@ export function DailyReports() {
           <select
             value={employeeFilter}
             onChange={(e) => setEmployeeFilter(e.target.value)}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           >
             <option value="all">كل الموظفين</option>
             {uniqueEmployees.map((emp) => (
@@ -280,7 +280,7 @@ export function DailyReports() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as ReportStatus | 'all')}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           >
             <option value="all">كل الحالات</option>
             <option value="submitted">تم الإرسال</option>
@@ -292,7 +292,7 @@ export function DailyReports() {
           <select
             value={monthFilter}
             onChange={(e) => setMonthFilter(e.target.value)}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           >
             <option value="all">كل الأشهر</option>
             {ARABIC_MONTHS.map((m) => (
@@ -305,7 +305,7 @@ export function DailyReports() {
           <select
             value={yearFilter}
             onChange={(e) => setYearFilter(e.target.value)}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           >
             <option value="all">كل السنوات</option>
             {uniqueYears.map((y) => (
@@ -320,7 +320,7 @@ export function DailyReports() {
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             title="من تاريخ"
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           />
 
           <input
@@ -328,24 +328,24 @@ export function DailyReports() {
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
             title="إلى تاريخ"
-            className="rounded-lg border border-[#E2E8E4] bg-white px-2.5 py-2 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
           />
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8E4] pt-3 text-xs text-[#64746C]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 text-xs text-[#6E6A63]">
           <div className="flex items-center gap-3">
-            <span>النتائج: <strong className="text-[#1E2923]">{filtered.length}</strong> تقرير</span>
+            <span>النتائج: <strong className="text-[#161513]">{filtered.length}</strong> تقرير</span>
             <span>·</span>
-            <span>إجمالي المبيعات: <strong className="font-mono text-[#123D2C]" dir="ltr">{formatSARFromHalalas(summary.total)}</strong></span>
+            <span>إجمالي المبيعات: <strong className="font-mono text-[#111111]" dir="ltr">{formatSARFromHalalas(summary.total)}</strong></span>
             <span>·</span>
-            <span>صافي المبيعات: <strong className="font-mono text-[#198754]" dir="ltr">{formatSARFromHalalas(summary.net)}</strong></span>
+            <span>صافي المبيعات: <strong className="font-mono text-[#15803D]" dir="ltr">{formatSARFromHalalas(summary.net)}</strong></span>
           </div>
 
           <div className="flex items-center gap-2">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="rounded-md border border-[#E2E8E4] bg-white px-2 py-1 text-xs text-[#1E2923]"
+              className="rounded-md border border-[#E6E3DC] bg-white px-2 py-1 text-xs text-[#161513]"
             >
               <option value="reportDate">ترتيب حسب التاريخ</option>
               <option value="totalSalesHalalas">ترتيب حسب إجمالي المبيعات</option>
@@ -355,7 +355,7 @@ export function DailyReports() {
             <button
               type="button"
               onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-              className="inline-flex items-center gap-1 rounded-md border border-[#E2E8E4] px-2 py-1 text-xs text-[#1E2923] hover:bg-[#F5F7F5]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#E6E3DC] px-2 py-1 text-xs text-[#161513] hover:bg-[#F6F5F2]"
             >
               <ArrowDownUp className="h-3.5 w-3.5" />
               <span>{sortDir === 'desc' ? 'تنازلي' : 'تصاعدي'}</span>
@@ -363,7 +363,7 @@ export function DailyReports() {
             <button
               type="button"
               onClick={clearFilters}
-              className="text-xs font-medium text-[#1D5B40] hover:underline"
+              className="text-xs font-medium text-[#262421] hover:underline"
             >
               إعادة ضبط
             </button>
@@ -371,15 +371,76 @@ export function DailyReports() {
         </div>
       </section>
 
-      {/* Reports Data Grid */}
-      <section className="overflow-hidden rounded-xl border border-[#E2E8E4] bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-right text-xs">
+      {/* Reports Data Grid (Mobile Cards + PC Table) */}
+      <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white">
+        {/* Mobile Card View (< md) */}
+        <div className="divide-y divide-[#E6E3DC] md:hidden">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2.5 p-4">
+                <div className="h-4 w-2/3 animate-pulse rounded bg-[#F6F5F2]" />
+                <div className="h-3 w-full animate-pulse rounded bg-[#F6F5F2]" />
+              </div>
+            ))
+          ) : paginated.length === 0 ? (
+            <div className="px-4 py-12 text-center text-sm text-[#6E6A63]">
+              لا توجد تقارير مطابقة لمعايير البحث والتصفية الحالية.
+            </div>
+          ) : (
+            paginated.map((r) => (
+              <Link
+                key={r.reportId}
+                to={`/reports/${r.reportId}`}
+                className="block p-4 transition-colors active:bg-[#F6F5F2]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[#161513]">{r.branchName}</p>
+                    <p className="mt-0.5 font-mono text-xs text-[#6E6A63] tabular-nums">
+                      {r.reportDate} · {r.employeeName}
+                    </p>
+                  </div>
+                  <ReportStatusText status={r.status} />
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-[#F6F5F2] p-2.5 text-xs">
+                  <div>
+                    <span className="block text-[10px] text-[#6E6A63]">إجمالي المبيعات</span>
+                    <span className="mt-0.5 block font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
+                      {formatSARFromHalalas(r.totalSalesHalalas, false)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#6E6A63]">صافي المبيعات</span>
+                    <span className="mt-0.5 block font-mono font-bold text-[#15803D] tabular-nums" dir="ltr">
+                      {formatSARFromHalalas(r.netSalesHalalas, false)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#6E6A63]">فرق الإيداع</span>
+                    <span
+                      className={`mt-0.5 block font-mono font-semibold tabular-nums ${
+                        r.depositDifferenceHalalas !== 0 ? 'text-[#B91C1C]' : 'text-[#6E6A63]'
+                      }`}
+                      dir="ltr"
+                    >
+                      {formatSARFromHalalas(r.depositDifferenceHalalas, false)}
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View (md+) */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[1040px] text-right text-xs">
             <thead>
-              <tr className="border-b border-[#E2E8E4] bg-[#F5F7F5] text-[#64746C]">
+              <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
                 <th className="px-4 py-3 font-semibold">التاريخ / الرقم</th>
                 <th className="px-3 py-3 font-semibold">الفرع</th>
-                <th className="px-3 py-3 font-semibold">الموظف</th>
+                <th className="px-3 py-3 font-semibold">الحساب</th>
                 <th className="px-3 py-3 font-semibold">الكاش</th>
                 <th className="px-3 py-3 font-semibold">الشبكة</th>
                 <th className="px-3 py-3 font-semibold">إجمالي المبيعات</th>
@@ -391,56 +452,56 @@ export function DailyReports() {
                 <th className="px-4 py-3 font-semibold">إجراء</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8E4]">
+            <tbody className="divide-y divide-[#E6E3DC]">
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
                     <td colSpan={12} className="px-4 py-4">
-                      <div className="h-4 w-full animate-pulse rounded bg-[#F5F7F5]" />
+                      <div className="h-4 w-full animate-pulse rounded bg-[#F6F5F2]" />
                     </td>
                   </tr>
                 ))
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-12 text-center text-sm text-[#64746C]">
+                  <td colSpan={12} className="px-4 py-12 text-center text-sm text-[#6E6A63]">
                     لا توجد تقارير مطابقة لمعايير البحث والتصفية الحالية.
                   </td>
                 </tr>
               ) : (
                 paginated.map((r) => (
-                  <tr key={r.reportId} className="transition-colors hover:bg-[#F5F7F5]/80">
+                  <tr key={r.reportId} className="transition-colors hover:bg-[#F6F5F2]/80">
                     <td className="px-4 py-3">
-                      <div className="font-mono font-semibold text-[#1E2923] tabular-nums">{r.reportDate}</div>
-                      <div className="mt-0.5 max-w-[140px] truncate font-mono text-[10px] text-[#64746C]" title={r.reportId}>
+                      <div className="font-mono font-semibold text-[#161513] tabular-nums">{r.reportDate}</div>
+                      <div className="mt-0.5 max-w-[140px] truncate font-mono text-[10px] text-[#6E6A63]" title={r.reportId}>
                         {r.reportId}
                       </div>
                     </td>
-                    <td className="px-3 py-3 font-medium text-[#1E2923]">{r.branchName}</td>
-                    <td className="px-3 py-3 text-[#64746C]">
+                    <td className="px-3 py-3 font-medium text-[#161513]">{r.branchName}</td>
+                    <td className="px-3 py-3 text-[#6E6A63]">
                       <div>{r.employeeName}</div>
                       <div className="mt-0.5 font-mono text-[10px]">{formatRiyadhDateTime(r.submittedAt)}</div>
                     </td>
-                    <td className="px-3 py-3 font-mono tabular-nums text-[#1E2923]" dir="ltr">
+                    <td className="px-3 py-3 font-mono tabular-nums text-[#161513]" dir="ltr">
                       {formatSARFromHalalas(r.cashHalalas, false)}
                     </td>
-                    <td className="px-3 py-3 font-mono tabular-nums text-[#1E2923]" dir="ltr">
+                    <td className="px-3 py-3 font-mono tabular-nums text-[#161513]" dir="ltr">
                       {formatSARFromHalalas(r.cardHalalas, false)}
                     </td>
-                    <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#123D2C]" dir="ltr">
+                    <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#111111]" dir="ltr">
                       {formatSARFromHalalas(r.totalSalesHalalas, false)}
                     </td>
-                    <td className="px-3 py-3 font-mono tabular-nums text-[#B7791F]" dir="ltr">
+                    <td className="px-3 py-3 font-mono tabular-nums text-[#B45309]" dir="ltr">
                       {formatSARFromHalalas(r.expensesHalalas, false)}
                     </td>
-                    <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#198754]" dir="ltr">
+                    <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#15803D]" dir="ltr">
                       {formatSARFromHalalas(r.netSalesHalalas, false)}
                     </td>
-                    <td className="px-3 py-3 font-mono tabular-nums text-[#1E2923]" dir="ltr">
+                    <td className="px-3 py-3 font-mono tabular-nums text-[#161513]" dir="ltr">
                       {formatSARFromHalalas(r.depositHalalas, false)}
                     </td>
                     <td
                       className={`px-3 py-3 font-mono tabular-nums ${
-                        r.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#DC3545]' : 'text-[#64746C]'
+                        r.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#B91C1C]' : 'text-[#6E6A63]'
                       }`}
                       dir="ltr"
                     >
@@ -452,7 +513,7 @@ export function DailyReports() {
                     <td className="px-4 py-3">
                       <Link
                         to={`/reports/${r.reportId}`}
-                        className="font-semibold text-[#123D2C] hover:underline whitespace-nowrap"
+                        className="font-semibold text-[#111111] hover:underline whitespace-nowrap"
                       >
                         التفاصيل
                       </Link>
@@ -466,7 +527,7 @@ export function DailyReports() {
 
         {/* Pagination */}
         {filtered.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-[#E2E8E4] px-4 py-3 text-xs text-[#64746C]">
+          <div className="flex items-center justify-between border-t border-[#E6E3DC] px-4 py-3 text-xs text-[#6E6A63]">
             <span>
               صفحة {page} من {totalPages}
             </span>
@@ -475,7 +536,7 @@ export function DailyReports() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8E4] px-2.5 py-1.5 text-[#1E2923] hover:bg-[#F5F7F5] disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 text-[#161513] hover:bg-[#F6F5F2] disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
                 <span>السابق</span>
@@ -484,7 +545,7 @@ export function DailyReports() {
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8E4] px-2.5 py-1.5 text-[#1E2923] hover:bg-[#F5F7F5] disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 text-[#161513] hover:bg-[#F6F5F2] disabled:opacity-40"
               >
                 <span>التالي</span>
                 <ChevronLeft className="h-3.5 w-3.5" />

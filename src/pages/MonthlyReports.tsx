@@ -202,12 +202,12 @@ export function MonthlyReports() {
   return (
     <div className="space-y-6">
       {/* Month / Year / Branch Controls */}
-      <section className="flex flex-col gap-4 rounded-xl border border-[#E2E8E4] bg-white p-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923]"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513]"
           >
             {ARABIC_MONTHS.map((m) => (
               <option key={m.value} value={m.value}>
@@ -219,7 +219,7 @@ export function MonthlyReports() {
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
-            className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 font-mono text-xs font-medium text-[#1E2923]"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 font-mono text-xs font-medium text-[#161513]"
           >
             {availableYears.map((y) => (
               <option key={y} value={String(y)}>
@@ -232,7 +232,7 @@ export function MonthlyReports() {
             <select
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
-              className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923]"
+              className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513]"
             >
               <option value="all">جميع الفروع</option>
               {branches.map((b) => (
@@ -259,7 +259,7 @@ export function MonthlyReports() {
                 setExporting(false);
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] px-3 py-2 text-xs font-medium text-[#123D2C] hover:bg-[#F5F7F5] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#111111] hover:bg-[#F6F5F2] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             <span>Excel</span>
@@ -278,7 +278,7 @@ export function MonthlyReports() {
                 setExporting(false);
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] px-3 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2] disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
             <span>CSV</span>
@@ -287,7 +287,7 @@ export function MonthlyReports() {
             type="button"
             disabled={monthReports.length === 0}
             onClick={() => printReportsAsPdf(exportPayload)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] disabled:opacity-50"
           >
             <Printer className="h-3.5 w-3.5" />
             <span>طباعة / PDF</span>
@@ -305,7 +305,7 @@ export function MonthlyReports() {
               growthPercent !== null ? (
                 <span
                   className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${
-                    growthPercent >= 0 ? 'text-[#198754]' : 'text-[#DC3545]'
+                    growthPercent >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
                   }`}
                 >
                   {growthPercent >= 0 ? (
@@ -317,14 +317,14 @@ export function MonthlyReports() {
                   {growthPercent.toFixed(1)}% عن الشهر السابق
                 </span>
               ) : (
-                <span className="text-xs text-[#64746C]">لا توجد بيانات للشهر السابق للمقارنة</span>
+                <span className="text-xs text-[#6E6A63]">لا توجد بيانات للشهر السابق للمقارنة</span>
               ),
           },
           {
             label: 'صافي المبيعات الشهرية',
             value: formatSARFromHalalas(totals.netSales),
             sub: (
-              <span className="text-xs text-[#64746C]">
+              <span className="text-xs text-[#6E6A63]">
                 المصروفات: <span className="font-mono" dir="ltr">{formatSARFromHalalas(totals.expenses)}</span>
               </span>
             ),
@@ -333,8 +333,8 @@ export function MonthlyReports() {
             label: 'توزيع التحصيل (كاش / شبكة)',
             value: formatSARFromHalalas(totals.cash),
             sub: (
-              <span className="text-xs text-[#64746C]">
-                الشبكة: <span className="font-mono font-medium text-[#1D5B40]" dir="ltr">{formatSARFromHalalas(totals.card)}</span>
+              <span className="text-xs text-[#6E6A63]">
+                الشبكة: <span className="font-mono font-medium text-[#262421]" dir="ltr">{formatSARFromHalalas(totals.card)}</span>
               </span>
             ),
           },
@@ -344,7 +344,7 @@ export function MonthlyReports() {
             sub: (
               <span
                 className={`font-mono text-xs font-medium ${
-                  totals.depositDiff !== 0 ? 'text-[#DC3545]' : 'text-[#198754]'
+                  totals.depositDiff !== 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
                 }`}
               >
                 فرق الإيداع: {formatSARFromHalalas(totals.depositDiff)}
@@ -352,9 +352,9 @@ export function MonthlyReports() {
             ),
           },
         ].map((card) => (
-          <div key={card.label} className="rounded-xl border border-[#E2E8E4] bg-white p-5">
-            <p className="text-xs font-medium text-[#64746C]">{card.label}</p>
-            <p className="mt-2 font-mono text-xl font-bold text-[#123D2C] tabular-nums" dir="ltr">
+          <div key={card.label} className="rounded-xl border border-[#E6E3DC] bg-white p-5">
+            <p className="text-xs font-medium text-[#6E6A63]">{card.label}</p>
+            <p className="mt-2 font-mono text-xl font-bold text-[#111111] tabular-nums" dir="ltr">
               {loading ? '...' : card.value}
             </p>
             <div className="mt-2">{card.sub}</div>
@@ -364,35 +364,35 @@ export function MonthlyReports() {
 
       {/* Charts */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-7">
-          <h3 className="text-sm font-bold text-[#1E2923]">الأداء اليومي خلال شهر {monthArabicLabel} {selectedYear}</h3>
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
+          <h3 className="text-sm font-bold text-[#161513]">الأداء اليومي خلال شهر {monthArabicLabel} {selectedYear}</h3>
           {dailySeries.length === 0 ? (
-            <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F5F7F5] text-xs text-[#64746C]">
+            <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
               لا توجد تقارير مسجلة لهذا الشهر.
             </div>
           ) : (
             <div className="mt-4 h-72 w-full" dir="ltr">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={dailySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64746C' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
                     formatter={(v: unknown) => [`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Line type="monotone" dataKey="totalSales" name="إجمالي المبيعات" stroke="#123D2C" strokeWidth={2.5} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="netSales" name="صافي المبيعات" stroke="#C5A45A" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="totalSales" name="إجمالي المبيعات" stroke="#111111" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="netSales" name="صافي المبيعات" stroke="#C6B697" strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-5">
-          <h3 className="text-sm font-bold text-[#1E2923]">مقارنة المبيعات الشهرية حسب الفرع</h3>
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-5">
+          <h3 className="text-sm font-bold text-[#161513]">مقارنة المبيعات الشهرية حسب الفرع</h3>
           {branchSummaryRows.length === 0 ? (
-            <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F5F7F5] text-xs text-[#64746C]">
+            <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
               لا توجد بيانات للمقارنة.
             </div>
           ) : (
@@ -405,15 +405,15 @@ export function MonthlyReports() {
                     net: Number((b.netSales / 100).toFixed(2)),
                   }))}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64746C' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
                     formatter={(v: unknown) => [`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="total" name="إجمالي المبيعات" fill="#123D2C" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="net" name="صافي المبيعات" fill="#1D5B40" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="total" name="إجمالي المبيعات" fill="#111111" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="net" name="صافي المبيعات" fill="#262421" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -422,16 +422,16 @@ export function MonthlyReports() {
       </section>
 
       {/* Financial Summary Table by Branch */}
-      <section className="overflow-hidden rounded-xl border border-[#E2E8E4] bg-white">
-        <div className="border-b border-[#E2E8E4] px-5 py-4">
-          <h3 className="text-sm font-bold text-[#1E2923]">
+      <section className="overflow-hidden rounded-xl border border-[#E6E3DC] bg-white">
+        <div className="border-b border-[#E6E3DC] px-5 py-4">
+          <h3 className="text-sm font-bold text-[#161513]">
             الملخص المالي الشهري حسب الفرع — {monthArabicLabel} {selectedYear}
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-right text-xs">
             <thead>
-              <tr className="border-b border-[#E2E8E4] bg-[#F5F7F5] text-[#64746C]">
+              <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
                 <th className="px-4 py-3 font-semibold">الفرع</th>
                 <th className="px-3 py-3 font-semibold">عدد التقارير</th>
                 <th className="px-3 py-3 font-semibold">الكاش</th>
@@ -443,27 +443,27 @@ export function MonthlyReports() {
                 <th className="px-4 py-3 font-semibold">فرق الإيداع</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8E4]">
+            <tbody className="divide-y divide-[#E6E3DC]">
               {branchSummaryRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[#64746C]">
+                  <td colSpan={9} className="px-4 py-10 text-center text-[#6E6A63]">
                     لا توجد تقارير مسجلة خلال شهر {monthArabicLabel} {selectedYear}.
                   </td>
                 </tr>
               ) : (
                 branchSummaryRows.map((row) => (
-                  <tr key={row.branchId} className="hover:bg-[#F5F7F5]/70">
-                    <td className="px-4 py-3 font-semibold text-[#1E2923]">{row.branchName}</td>
-                    <td className="px-3 py-3 font-mono text-[#64746C]">{row.count}</td>
+                  <tr key={row.branchId} className="hover:bg-[#F6F5F2]/70">
+                    <td className="px-4 py-3 font-semibold text-[#161513]">{row.branchName}</td>
+                    <td className="px-3 py-3 font-mono text-[#6E6A63]">{row.count}</td>
                     <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">{formatSARFromHalalas(row.cash, false)}</td>
                     <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">{formatSARFromHalalas(row.card, false)}</td>
-                    <td className="px-3 py-3 font-mono font-bold text-[#123D2C] tabular-nums" dir="ltr">{formatSARFromHalalas(row.totalSales, false)}</td>
-                    <td className="px-3 py-3 font-mono text-[#B7791F] tabular-nums" dir="ltr">{formatSARFromHalalas(row.expenses, false)}</td>
-                    <td className="px-3 py-3 font-mono font-bold text-[#198754] tabular-nums" dir="ltr">{formatSARFromHalalas(row.netSales, false)}</td>
+                    <td className="px-3 py-3 font-mono font-bold text-[#111111] tabular-nums" dir="ltr">{formatSARFromHalalas(row.totalSales, false)}</td>
+                    <td className="px-3 py-3 font-mono text-[#B45309] tabular-nums" dir="ltr">{formatSARFromHalalas(row.expenses, false)}</td>
+                    <td className="px-3 py-3 font-mono font-bold text-[#15803D] tabular-nums" dir="ltr">{formatSARFromHalalas(row.netSales, false)}</td>
                     <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">{formatSARFromHalalas(row.deposit, false)}</td>
                     <td
                       className={`px-4 py-3 font-mono tabular-nums ${
-                        row.depositDiff !== 0 ? 'font-bold text-[#DC3545]' : 'text-[#64746C]'
+                        row.depositDiff !== 0 ? 'font-bold text-[#B91C1C]' : 'text-[#6E6A63]'
                       }`}
                       dir="ltr"
                     >

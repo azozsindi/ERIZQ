@@ -85,8 +85,8 @@ export function FinancialAnalysis() {
       card,
       total: cash + card,
       chart: [
-        { name: 'مبيعات الكاش', value: Number((cash / 100).toFixed(2)), color: '#123D2C' },
-        { name: 'مبيعات الشبكة', value: Number((card / 100).toFixed(2)), color: '#C5A45A' },
+        { name: 'مبيعات الكاش', value: Number((cash / 100).toFixed(2)), color: '#111111' },
+        { name: 'مبيعات الشبكة', value: Number((card / 100).toFixed(2)), color: '#C6B697' },
       ],
     };
   }, [yearReports]);
@@ -117,17 +117,17 @@ export function FinancialAnalysis() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8E4] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#1E2923]">التحليل المالي المتقدم — عام {selectedYear}</h2>
-          <p className="mt-1 text-xs text-[#64746C]">
+          <h2 className="text-base font-bold text-[#161513]">التحليل المالي المتقدم — عام {selectedYear}</h2>
+          <p className="mt-1 text-xs text-[#6E6A63]">
             تحليل اتجاهات المبيعات الشهرية، نسب المصروفات، وتوزيع الكاش مقابل الشبكة، ورصد فوارق الإيداع البنكي.
           </p>
         </div>
         <select
           value={selectedYear}
           onChange={(e) => setSelectedYear(e.target.value)}
-          className="rounded-lg border border-[#E2E8E4] bg-white px-3.5 py-2 font-mono text-xs font-semibold text-[#1E2923]"
+          className="rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 font-mono text-xs font-semibold text-[#161513]"
         >
           {availableYears.map((y) => (
             <option key={y} value={String(y)}>
@@ -138,38 +138,38 @@ export function FinancialAnalysis() {
       </div>
 
       {loading ? (
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center text-sm text-[#64746C]">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
           جاري تحليل البيانات المالية...
         </div>
       ) : yearReports.length === 0 ? (
-        <div className="rounded-xl border border-[#E2E8E4] bg-white p-12 text-center text-sm text-[#64746C]">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-12 text-center text-sm text-[#6E6A63]">
           لا توجد تقارير مبيعات مسجلة لعام {selectedYear} حتى الآن.
         </div>
       ) : (
         <>
           {/* Yearly Trend + Payment Mix */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-8">
-              <h3 className="text-sm font-bold text-[#1E2923]">الاتجاه الشهري للمبيعات والمصروفات ({selectedYear})</h3>
+            <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-8">
+              <h3 className="text-sm font-bold text-[#161513]">الاتجاه الشهري للمبيعات والمصروفات ({selectedYear})</h3>
               <div className="mt-4 h-72 w-full" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyTrend}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64746C' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DC" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#6E6A63' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <Tooltip
                       formatter={(v: unknown) => [`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#123D2C" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#111111" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="expenses" name="المصروفات" fill="#D69E2E" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-4">
-              <h3 className="text-sm font-bold text-[#1E2923]">توزيع وسائل الدفع (كاش مقابل شبكة)</h3>
+            <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-4">
+              <h3 className="text-sm font-bold text-[#161513]">توزيع وسائل الدفع (كاش مقابل شبكة)</h3>
               <div className="mt-2 h-56 w-full" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -193,20 +193,20 @@ export function FinancialAnalysis() {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="mt-3 space-y-2 border-t border-[#E2E8E4] pt-3 text-xs">
+              <div className="mt-3 space-y-2 border-t border-[#E6E3DC] pt-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#64746C]">
+                  <span className="text-[#6E6A63]">
                     مبيعات الكاش ({paymentMix.total > 0 ? ((paymentMix.cash / paymentMix.total) * 100).toFixed(1) : 0}%)
                   </span>
-                  <span className="font-mono font-bold text-[#123D2C] tabular-nums" dir="ltr">
+                  <span className="font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
                     {formatSARFromHalalas(paymentMix.cash)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#64746C]">
+                  <span className="text-[#6E6A63]">
                     مبيعات الشبكة ({paymentMix.total > 0 ? ((paymentMix.card / paymentMix.total) * 100).toFixed(1) : 0}%)
                   </span>
-                  <span className="font-mono font-bold text-[#B7791F] tabular-nums" dir="ltr">
+                  <span className="font-mono font-bold text-[#B45309] tabular-nums" dir="ltr">
                     {formatSARFromHalalas(paymentMix.card)}
                   </span>
                 </div>
@@ -216,21 +216,21 @@ export function FinancialAnalysis() {
 
           {/* Expenses Analysis + Deposit Discrepancy Analysis */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-5">
-              <h3 className="text-sm font-bold text-[#1E2923]">تحليل نسبة المصروفات إلى المبيعات</h3>
-              <p className="mt-0.5 text-xs text-[#64746C]">مقارنة كفاءة التحكم بالمصروفات لكل فرع</p>
+            <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-5">
+              <h3 className="text-sm font-bold text-[#161513]">تحليل نسبة المصروفات إلى المبيعات</h3>
+              <p className="mt-0.5 text-xs text-[#6E6A63]">مقارنة كفاءة التحكم بالمصروفات لكل فرع</p>
               <div className="mt-4 space-y-4">
                 {expenseRatioByBranch.map((b) => (
                   <div key={b.branchName}>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#1E2923]">{b.branchName}</span>
-                      <span className="font-mono text-[#64746C] tabular-nums">
+                      <span className="font-semibold text-[#161513]">{b.branchName}</span>
+                      <span className="font-mono text-[#6E6A63] tabular-nums">
                         {b.ratio}% · {formatSARFromHalalas(b.expenses)}
                       </span>
                     </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#F5F7F5]">
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#F6F5F2]">
                       <div
-                        className="h-full rounded-full bg-[#1D5B40]"
+                        className="h-full rounded-full bg-[#262421]"
                         style={{ width: `${Math.min(100, b.ratio)}%` }}
                       />
                     </div>
@@ -239,23 +239,23 @@ export function FinancialAnalysis() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-7">
-              <h3 className="text-sm font-bold text-[#1E2923]">
+            <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
+              <h3 className="text-sm font-bold text-[#161513]">
                 تحليل فوارق الإيداع البنكي ({depositDiscrepancies.length} حالة)
               </h3>
-              <p className="mt-0.5 text-xs text-[#64746C]">
+              <p className="mt-0.5 text-xs text-[#6E6A63]">
                 التقارير التي تختلف فيها قيمة الإيداع البنكي عن مبيعات الكاش
               </p>
 
               {depositDiscrepancies.length === 0 ? (
-                <div className="mt-4 rounded-lg bg-[#F5F7F5] py-8 text-center text-xs font-medium text-[#198754]">
+                <div className="mt-4 rounded-lg bg-[#F6F5F2] py-8 text-center text-xs font-medium text-[#15803D]">
                   ممتاز — جميع تقارير عام {selectedYear} مطابقة في الإيداع البنكي دون أي فروقات.
                 </div>
               ) : (
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full text-right text-xs">
                     <thead>
-                      <tr className="border-b border-[#E2E8E4] text-[#64746C]">
+                      <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
                         <th className="py-2 font-semibold">التاريخ</th>
                         <th className="py-2 font-semibold">الفرع</th>
                         <th className="py-2 font-semibold">الكاش</th>
@@ -263,12 +263,12 @@ export function FinancialAnalysis() {
                         <th className="py-2 font-semibold">الفرق</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8E4]">
+                    <tbody className="divide-y divide-[#E6E3DC]">
                       {depositDiscrepancies.slice(0, 10).map((r) => (
-                        <tr key={r.reportId} className="hover:bg-[#F5F7F5]/70">
-                          <td className="py-2.5 font-mono text-[#64746C]">{r.reportDate}</td>
-                          <td className="py-2.5 font-medium text-[#1E2923]">
-                            <Link to={`/reports/${r.reportId}`} className="hover:text-[#123D2C] hover:underline">
+                        <tr key={r.reportId} className="hover:bg-[#F6F5F2]/70">
+                          <td className="py-2.5 font-mono text-[#6E6A63]">{r.reportDate}</td>
+                          <td className="py-2.5 font-medium text-[#161513]">
+                            <Link to={`/reports/${r.reportId}`} className="hover:text-[#111111] hover:underline">
                               {r.branchName}
                             </Link>
                           </td>
@@ -278,7 +278,7 @@ export function FinancialAnalysis() {
                           <td className="py-2.5 font-mono tabular-nums" dir="ltr">
                             {formatSARFromHalalas(r.depositHalalas, false)}
                           </td>
-                          <td className="py-2.5 font-mono font-bold text-[#DC3545] tabular-nums" dir="ltr">
+                          <td className="py-2.5 font-mono font-bold text-[#B91C1C] tabular-nums" dir="ltr">
                             {formatSARFromHalalas(r.depositDifferenceHalalas)}
                           </td>
                         </tr>

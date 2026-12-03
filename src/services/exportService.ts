@@ -175,25 +175,25 @@ export function printReportsAsPdf(ctx: ExportContext): void {
     * { box-sizing: border-box; }
     body {
       font-family: 'IBM Plex Sans Arabic', Arial, sans-serif;
-      color: #1E2923;
+      color: #161513;
       background: #fff;
       margin: 0;
       padding: 0;
       font-size: 11px;
     }
     .header {
-      background: #123D2C;
+      background: #111111;
       color: #fff;
       padding: 18px 22px;
-      border-bottom: 4px solid #C5A45A;
+      border-bottom: 4px solid #C6B697;
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 16px;
     }
     .brand { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; }
-    .subtitle { font-size: 12px; color: #D5E2DC; margin-top: 2px; }
-    .meta { text-align: left; font-size: 10.5px; color: #E8EFEA; line-height: 1.7; }
+    .subtitle { font-size: 12px; color: #EAE6DF; margin-top: 2px; }
+    .meta { text-align: left; font-size: 10.5px; color: #EAE6DF; line-height: 1.7; }
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
@@ -201,38 +201,38 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       margin-bottom: 16px;
     }
     .kpi {
-      border: 1px solid #E2E8E4;
+      border: 1px solid #E6E3DC;
       border-radius: 8px;
       padding: 10px 12px;
-      background: #F5F7F5;
+      background: #F6F5F2;
     }
-    .kpi-label { font-size: 10px; color: #64746C; margin-bottom: 4px; }
-    .kpi-val { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #123D2C; }
+    .kpi-label { font-size: 10px; color: #6E6A63; margin-bottom: 4px; }
+    .kpi-val { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #111111; }
     table { width: 100%; border-collapse: collapse; }
     th {
-      background: #1D5B40;
+      background: #262421;
       color: #fff;
       font-weight: 600;
       padding: 8px 6px;
       text-align: right;
-      border-bottom: 2px solid #C5A45A;
+      border-bottom: 2px solid #C6B697;
       font-size: 10.5px;
     }
     td {
       padding: 7px 6px;
-      border-bottom: 1px solid #E5EAE6;
+      border-bottom: 1px solid #E6E3DC;
       text-align: right;
     }
-    tr:nth-child(even) td { background: #F8FAF8; }
+    tr:nth-child(even) td { background: #FAF9F6; }
     .num, .mono { font-family: 'IBM Plex Mono', monospace; direction: ltr; text-align: left; }
     .bold { font-weight: 600; }
-    .green { color: #123D2C; }
-    .warn { color: #B7791F; font-weight: 600; }
+    .green { color: #111111; }
+    .warn { color: #B45309; font-weight: 600; }
     tfoot td {
-      background: #ECF2EE !important;
+      background: #EFECE6 !important;
       font-weight: 700;
-      color: #123D2C;
-      border-top: 2px solid #123D2C;
+      color: #111111;
+      border-top: 2px solid #111111;
       padding: 9px 6px;
     }
     .footer {
@@ -240,17 +240,20 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       display: flex;
       justify-content: space-between;
       font-size: 10px;
-      color: #64746C;
-      border-top: 1px solid #E2E8E4;
+      color: #6E6A63;
+      border-top: 1px solid #E6E3DC;
       padding-top: 8px;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="brand">ERIZQ</div>
-      <div class="subtitle">${escapeHtml(ctx.title)}</div>
+    <div style="display:flex;align-items:center;gap:14px;">
+      <img src="${window.location.origin}/logo.png" alt="EMAD RIZQ" style="height:48px;width:auto;mix-blend-mode:screen;" />
+      <div>
+        <div class="brand">EMAD RIZQ · عماد رزق</div>
+        <div class="subtitle">${escapeHtml(ctx.title)}</div>
+      </div>
     </div>
     <div class="meta">
       <div>الفترة: ${escapeHtml(ctx.dateRangeLabel)}</div>

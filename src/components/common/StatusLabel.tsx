@@ -6,7 +6,7 @@ import { REPORT_STATUS_LABELS } from '../../utils/finance';
 export function ReportStatusText({ status }: { status: ReportStatus | 'missing' }) {
   if (status === 'missing') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DC3545] whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B91C1C] whitespace-nowrap">
         <MinusCircle className="h-3.5 w-3.5 shrink-0" />
         <span>لم يتم الإرسال</span>
       </span>
@@ -15,25 +15,25 @@ export function ReportStatusText({ status }: { status: ReportStatus | 'missing' 
 
   const map: Record<ReportStatus, { color: string; icon: React.ReactNode }> = {
     submitted: {
-      color: 'text-[#1D5B40]',
+      color: 'text-[#262421]',
       icon: <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />,
     },
     approved: {
-      color: 'text-[#198754]',
+      color: 'text-[#15803D]',
       icon: <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />,
     },
     pending_approval: {
-      color: 'text-[#B7791F]',
+      color: 'text-[#B45309]',
       icon: <Clock className="h-3.5 w-3.5 shrink-0" />,
     },
     needs_amendment: {
-      color: 'text-[#DC3545]',
+      color: 'text-[#B91C1C]',
       icon: <Edit3 className="h-3.5 w-3.5 shrink-0" />,
     },
   };
 
   const entry = map[status] || {
-    color: 'text-[#64746C]',
+    color: 'text-[#6E6A63]',
     icon: <AlertCircle className="h-3.5 w-3.5 shrink-0" />,
   };
 
@@ -48,14 +48,14 @@ export function ReportStatusText({ status }: { status: ReportStatus | 'missing' 
 export function ActiveStatusText({ status }: { status: 'active' | 'inactive' }) {
   if (status === 'active') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#198754] whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] whitespace-nowrap">
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
         <span>نشط</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64746C] whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6A63] whitespace-nowrap">
       <MinusCircle className="h-3.5 w-3.5 shrink-0" />
       <span>موقوف</span>
     </span>
