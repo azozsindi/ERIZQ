@@ -10,6 +10,7 @@ import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAILS,
   db,
+  FIREBASE_DATABASE_ID,
   isFirebaseConfigured,
   testFirestoreConnection,
 } from '../services/firebase';
@@ -169,7 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void testFirestoreConnection().then((res) => {
       if (res.offline) {
         setAuthError(
-          'قاعدة بيانات Cloud Firestore غير منشأة بعد في مشروع erizq-9de0c. افتح Firebase Console → Build → Firestore Database → Create database (الافتراضية default)، ثم انشر قواعد firestore.rules وحدّث الصفحة.',
+          `تعذر الوصول إلى قاعدة بيانات Cloud Firestore (${FIREBASE_DATABASE_ID}) في مشروع erizq-9de0c. تحقق من اتصال الشبكة ونشر قواعد firestore.rules ثم حدّث الصفحة.`,
         );
       }
     });

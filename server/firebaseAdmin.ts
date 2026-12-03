@@ -22,11 +22,15 @@ export const FIREBASE_PROJECT_ID =
   cleanEnv(process.env.VITE_FIREBASE_PROJECT_ID) ||
   'erizq-9de0c';
 
-const rawDbId =
+const DEFAULT_FIRESTORE_DATABASE_ID = 'ai-studio-ba73a5cc-a20c-4b57-a783-215199770f03';
+const envDbId =
   cleanEnv(process.env.FIREBASE_DATABASE_ID) ||
   cleanEnv(process.env.VITE_FIREBASE_DATABASE_ID);
 
-export const FIREBASE_DATABASE_ID = isDefaultDatabaseId(rawDbId) ? '(default)' : rawDbId;
+export const FIREBASE_DATABASE_ID =
+  envDbId && !isDefaultDatabaseId(envDbId)
+    ? envDbId
+    : DEFAULT_FIRESTORE_DATABASE_ID;
 
 export const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
   'admin@users.erizq.sa',
@@ -42,9 +46,7 @@ export const adminApp = getApps().length
 
 export const adminAuth = getAuth(adminApp);
 
-export const adminDb = isDefaultDatabaseId(rawDbId)
-  ? getFirestore(adminApp)
-  : getFirestore(adminApp, rawDbId);
+export const adminDb = getFirestore(adminApp, FIREBASE_DATABASE_ID);
 
 export async function verifyProjectIdToken(idToken: string): Promise<DecodedIdToken> {
   const decoded = await adminAuth.verifyIdToken(idToken);

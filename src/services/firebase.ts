@@ -26,8 +26,12 @@ function isDefaultDatabaseId(id: string): boolean {
 export const FIREBASE_PROJECT_ID =
   cleanEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID) || 'erizq-9de0c';
 
-const rawDatabaseId = cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID);
-export const FIREBASE_DATABASE_ID = isDefaultDatabaseId(rawDatabaseId) ? '(default)' : rawDatabaseId;
+const DEFAULT_FIRESTORE_DATABASE_ID = 'ai-studio-ba73a5cc-a20c-4b57-a783-215199770f03';
+const envDatabaseId = cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID);
+export const FIREBASE_DATABASE_ID =
+  envDatabaseId && !isDefaultDatabaseId(envDatabaseId)
+    ? envDatabaseId
+    : DEFAULT_FIRESTORE_DATABASE_ID;
 
 // Public Firebase Web SDK configuration for project erizq-9de0c (env vars override defaults if present)
 export const firebaseConfig: FirebaseOptions = {
@@ -45,13 +49,14 @@ export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseCon
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 function initFirestoreClient(): Firestore {
-  const customDbId = isDefaultDatabaseId(rawDatabaseId) ? undefined : rawDatabaseId;
   try {
-    return customDbId
-      ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, customDbId)
-      : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+    return initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      FIREBASE_DATABASE_ID,
+    );
   } catch {
-    return customDbId ? getFirestore(app, customDbId) : getFirestore(app);
+    return getFirestore(app, FIREBASE_DATABASE_ID);
   }
 }
 
