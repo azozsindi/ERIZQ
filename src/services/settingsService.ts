@@ -4,7 +4,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -91,11 +90,15 @@ export async function fetchNotificationsForUser(profile: UserProfile): Promise<A
     const q = query(
       collection(db, path),
       where('recipientId', '==', targetRecipient),
-      orderBy('createdAt', 'desc'),
-      limit(25),
+      limit(50),
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AppNotification);
+    const items = snap.docs.map((d) => d.data() as AppNotification);
+    return items.sort((a, b) => {
+      const ta = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      const tb = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      return tb - ta;
+    });
   } catch {
     return [];
   }

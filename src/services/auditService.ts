@@ -48,22 +48,28 @@ export async function createAuditLog(input: CreateAuditInput): Promise<void> {
   }
 }
 
+function sortAuditLogsDesc(logs: AuditLog[]): AuditLog[] {
+  return [...logs].sort((a, b) => {
+    const ta = (a.timestamp as { toMillis?: () => number })?.toMillis?.() ?? 0;
+    const tb = (b.timestamp as { toMillis?: () => number })?.toMillis?.() ?? 0;
+    return tb - ta;
+  });
+}
+
 export async function fetchAuditLogs(options?: {
   action?: AuditAction | 'all';
   maxResults?: number;
 }): Promise<AuditLog[]> {
   const path = 'auditLogs';
   try {
-    const constraints = [];
-    if (options?.action && options.action !== 'all') {
-      constraints.push(where('action', '==', options.action));
-    }
-    constraints.push(orderBy('timestamp', 'desc'));
-    constraints.push(limit(options?.maxResults ?? 250));
+    const max = options?.maxResults ?? 250;
+    const q =
+      options?.action && options.action !== 'all'
+        ? query(collection(db, path), where('action', '==', options.action), limit(max))
+        : query(collection(db, path), orderBy('timestamp', 'desc'), limit(max));
 
-    const q = query(collection(db, path), ...constraints);
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AuditLog);
+    return sortAuditLogsDesc(snap.docs.map((d) => d.data() as AuditLog));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -72,14 +78,9 @@ export async function fetchAuditLogs(options?: {
 export async function fetchAuditLogsForReport(reportId: string): Promise<AuditLog[]> {
   const path = 'auditLogs';
   try {
-    const q = query(
-      collection(db, path),
-      where('reportId', '==', reportId),
-      orderBy('timestamp', 'desc'),
-      limit(50),
-    );
+    const q = query(collection(db, path), where('reportId', '==', reportId), limit(50));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AuditLog);
+    return sortAuditLogsDesc(snap.docs.map((d) => d.data() as AuditLog));
   } catch {
     // Non-admins cannot read global auditLogs; return empty gracefully for report detail view
     return [];

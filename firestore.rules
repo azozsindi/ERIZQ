@@ -406,7 +406,9 @@ service cloud.firestore {
       allow get: if isValidId(reportId) && (
         isAdmin() ||
         (hasActiveUserProfile() && (
+          resource == null ||
           existing().employeeId == request.auth.uid ||
+          existing().branchManagerId == request.auth.uid ||
           (getUserProfile().role == 'branch' && existing().branchId == getUserProfile().branchId)
         ))
       );
@@ -500,7 +502,7 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId) && (
         isAdmin() ||
-        (isVerified() && existing().recipientId == request.auth.uid)
+        (isVerified() && (resource == null || existing().recipientId == request.auth.uid))
       );
       allow list: if isAdmin() || (isVerified() && existing().recipientId == request.auth.uid);
 

@@ -6,7 +6,6 @@ import {
   limit,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -152,51 +151,67 @@ export async function submitDailyReport(
     notes: validated.notes,
   };
 
+  const reportPayload = {
+    reportId,
+    reportDate: validated.reportDate,
+    reportMonth: validated.reportMonth,
+    reportYear: validated.reportYear,
+    branchId: input.branch.branchId,
+    branchName: input.branch.branchName,
+    branchManagerId: input.branch.managerId || '',
+    employeeId: actor.uid,
+    employeeName: actor.fullName,
+    cashHalalas: validated.cashHalalas,
+    cardHalalas: validated.cardHalalas,
+    expensesHalalas: validated.expensesHalalas,
+    depositHalalas: validated.depositHalalas,
+    totalSalesHalalas: validated.totalSalesHalalas,
+    netSalesHalalas: validated.netSalesHalalas,
+    depositDifferenceHalalas: validated.depositDifferenceHalalas,
+    cash: validated.cash,
+    card: validated.card,
+    expenses: validated.expenses,
+    deposit: validated.deposit,
+    totalSales: validated.totalSales,
+    netSales: validated.netSales,
+    depositDifference: validated.depositDifference,
+    notes: validated.notes,
+    status: 'submitted' as ReportStatus,
+    amendmentVersion: 0,
+    amendmentReason: '',
+    originalValues,
+    pendingAmendment: null,
+    createdAt: serverTimestamp(),
+    submittedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  // Safe duplicate check: if the document exists for this branch/employee, getDoc succeeds and flags DUPLICATE_REPORT.
+  // If it does not exist yet, Firestore rules with existing() on allow get may throw permission-denied — ignore and proceed to setDoc (allow create).
+  let existsAlready = false;
   try {
-    await runTransaction(db, async (tx) => {
-      const existingSnap = await tx.get(reportRef);
-      if (existingSnap.exists()) {
+    const existingSnap = await getDoc(reportRef);
+    existsAlready = existingSnap.exists();
+  } catch {
+    existsAlready = false;
+  }
+  if (existsAlready) {
+    throw new Error('DUPLICATE_REPORT');
+  }
+
+  try {
+    await setDoc(reportRef, reportPayload);
+  } catch (error) {
+    // If another submission raced and created the document first, confirm whether it now exists
+    try {
+      const checkSnap = await getDoc(reportRef);
+      if (checkSnap.exists()) {
         throw new Error('DUPLICATE_REPORT');
       }
-
-      tx.set(reportRef, {
-        reportId,
-        reportDate: validated.reportDate,
-        reportMonth: validated.reportMonth,
-        reportYear: validated.reportYear,
-        branchId: input.branch.branchId,
-        branchName: input.branch.branchName,
-        branchManagerId: input.branch.managerId || '',
-        employeeId: actor.uid,
-        employeeName: actor.fullName,
-        cashHalalas: validated.cashHalalas,
-        cardHalalas: validated.cardHalalas,
-        expensesHalalas: validated.expensesHalalas,
-        depositHalalas: validated.depositHalalas,
-        totalSalesHalalas: validated.totalSalesHalalas,
-        netSalesHalalas: validated.netSalesHalalas,
-        depositDifferenceHalalas: validated.depositDifferenceHalalas,
-        cash: validated.cash,
-        card: validated.card,
-        expenses: validated.expenses,
-        deposit: validated.deposit,
-        totalSales: validated.totalSales,
-        netSales: validated.netSales,
-        depositDifference: validated.depositDifference,
-        notes: validated.notes,
-        status: 'submitted' as ReportStatus,
-        amendmentVersion: 0,
-        amendmentReason: '',
-        originalValues,
-        pendingAmendment: null,
-        createdAt: serverTimestamp(),
-        submittedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    if (error instanceof Error && error.message === 'DUPLICATE_REPORT') {
-      throw new Error('DUPLICATE_REPORT');
+    } catch (dupErr) {
+      if (dupErr instanceof Error && dupErr.message === 'DUPLICATE_REPORT') {
+        throw dupErr;
+      }
     }
     handleFirestoreError(error, OperationType.CREATE, `dailyReports/${reportId}`);
   }
@@ -240,11 +255,24 @@ export async function submitDailyReport(
     // Non-blocking notification
   }
 
-  const savedSnap = await getDoc(reportRef);
-  if (!savedSnap.exists()) {
-    throw new Error('تم الحفظ ولكن تعذر استرجاع التقرير.');
+  try {
+    const savedSnap = await getDoc(reportRef);
+    if (savedSnap.exists()) {
+      return savedSnap.data() as DailyReport;
+    }
+  } catch {
+    // Return locally constructed report if immediate readback fails
   }
-  return savedSnap.data() as DailyReport;
+  return {
+    ...reportPayload,
+    createdAt: new Date(),
+    submittedAt: new Date(),
+    updatedAt: new Date(),
+  } as unknown as DailyReport;
+}
+
+function sortReportsDesc(reports: DailyReport[]): DailyReport[] {
+  return [...reports].sort((a, b) => b.reportDate.localeCompare(a.reportDate));
 }
 
 export async function fetchReportsForUser(
@@ -254,27 +282,53 @@ export async function fetchReportsForUser(
   const path = 'dailyReports';
   const maxItems = options?.maxResults ?? 500;
   try {
-    let q;
     if (profile.role === 'admin') {
-      q = query(collection(db, path), orderBy('reportDate', 'desc'), limit(maxItems));
-    } else if (profile.role === 'branch') {
-      if (!profile.branchId) return [];
-      q = query(
-        collection(db, path),
-        where('branchId', '==', profile.branchId),
-        orderBy('reportDate', 'desc'),
-        limit(maxItems),
-      );
-    } else {
-      q = query(
-        collection(db, path),
-        where('employeeId', '==', profile.uid),
-        orderBy('reportDate', 'desc'),
-        limit(maxItems),
-      );
+      const q = query(collection(db, path), orderBy('reportDate', 'desc'), limit(maxItems));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as DailyReport);
     }
+
+    if (profile.role === 'branch') {
+      if (!profile.branchId) return [];
+      // Query without orderBy to avoid requiring composite Firestore indexes
+      try {
+        const q = query(
+          collection(db, path),
+          where('branchId', '==', profile.branchId),
+          limit(maxItems),
+        );
+        const snap = await getDocs(q);
+        return sortReportsDesc(snap.docs.map((d) => d.data() as DailyReport));
+      } catch {
+        // Fallback to direct ownership/manager filters that never depend on rules get()
+        const [mgrSnap, empSnap] = await Promise.all([
+          getDocs(query(collection(db, path), where('branchManagerId', '==', profile.uid), limit(maxItems))).catch(
+            () => null,
+          ),
+          getDocs(query(collection(db, path), where('employeeId', '==', profile.uid), limit(maxItems))).catch(
+            () => null,
+          ),
+        ]);
+        const merged = new Map<string, DailyReport>();
+        mgrSnap?.docs.forEach((d) => {
+          const item = d.data() as DailyReport;
+          merged.set(item.reportId, item);
+        });
+        empSnap?.docs.forEach((d) => {
+          const item = d.data() as DailyReport;
+          merged.set(item.reportId, item);
+        });
+        return sortReportsDesc(Array.from(merged.values()));
+      }
+    }
+
+    const q = query(
+      collection(db, path),
+      where('employeeId', '==', profile.uid),
+      limit(maxItems),
+    );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as DailyReport);
+    return sortReportsDesc(snap.docs.map((d) => d.data() as DailyReport));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
