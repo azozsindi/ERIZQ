@@ -1,0 +1,748 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowUpLeft,
+  Building2,
+  Calendar,
+  Download,
+  FilePlus2,
+  Printer,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { ReportStatusText } from '../components/common/StatusLabel';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { fetchBranchesForUser } from '../services/branchService';
+import { exportReportsToExcel, printReportsAsPdf } from '../services/exportService';
+import { parseArabicError } from '../services/firestoreError';
+import { fetchReportsForUser } from '../services/reportService';
+import { Branch, DailyReport } from '../types/erizq';
+import {
+  formatArabicDate,
+  formatRiyadhTimeOnly,
+  formatSARFromHalalas,
+  getIsoWeekday,
+  getRiyadhMonthIso,
+  getRiyadhTodayIso,
+  shiftIsoDate,
+} from '../utils/finance';
+
+type RangePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
+type MissingFilter = 'all' | 'missing' | 'submitted' | 'pending_approval';
+
+export function Dashboard() {
+  const { profile } = useAuth();
+  const { notify } = useToast();
+
+  const todayIso = getRiyadhTodayIso();
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [reports, setReports] = useState<DailyReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+
+  const [preset, setPreset] = useState<RangePreset>('30d');
+  const [startDate, setStartDate] = useState(shiftIsoDate(todayIso, -29));
+  const [endDate, setEndDate] = useState(todayIso);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
+
+  // Missing report detection state
+  const [checkDate, setCheckDate] = useState(todayIso);
+  const [missingFilter, setMissingFilter] = useState<MissingFilter>('all');
+
+  const loadData = async () => {
+    if (!profile) return;
+    setLoading(true);
+    try {
+      const [brList, repList] = await Promise.all([
+        fetchBranchesForUser(profile),
+        fetchReportsForUser(profile, { maxResults: 500 }),
+      ]);
+      setBranches(brList);
+      setReports(repList);
+    } catch (err) {
+      notify('error', 'تعذر تحميل بيانات لوحة التحكم', parseArabicError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid]);
+
+  const applyPreset = (next: RangePreset) => {
+    setPreset(next);
+    if (next === 'today') {
+      setStartDate(todayIso);
+      setEndDate(todayIso);
+    } else if (next === '7d') {
+      setStartDate(shiftIsoDate(todayIso, -6));
+      setEndDate(todayIso);
+    } else if (next === '30d') {
+      setStartDate(shiftIsoDate(todayIso, -29));
+      setEndDate(todayIso);
+    } else if (next === 'month') {
+      setStartDate(`${getRiyadhMonthIso()}-01`);
+      setEndDate(todayIso);
+    }
+  };
+
+  const filteredReports = useMemo(() => {
+    return reports.filter((r) => {
+      if (r.reportDate < startDate || r.reportDate > endDate) return false;
+      if (selectedBranchId !== 'all' && r.branchId !== selectedBranchId) return false;
+      return true;
+    });
+  }, [reports, startDate, endDate, selectedBranchId]);
+
+  const kpis = useMemo(() => {
+    return filteredReports.reduce(
+      (acc, r) => ({
+        totalSales: acc.totalSales + r.totalSalesHalalas,
+        cash: acc.cash + r.cashHalalas,
+        card: acc.card + r.cardHalalas,
+        expenses: acc.expenses + r.expensesHalalas,
+        deposit: acc.deposit + r.depositHalalas,
+        netSales: acc.netSales + r.netSalesHalalas,
+        depositDiff: acc.depositDiff + r.depositDifferenceHalalas,
+      }),
+      { totalSales: 0, cash: 0, card: 0, expenses: 0, deposit: 0, netSales: 0, depositDiff: 0 },
+    );
+  }, [filteredReports]);
+
+  const dailyTrendData = useMemo(() => {
+    const map = new Map<string, { date: string; totalSales: number; cash: number; card: number; netSales: number }>();
+    filteredReports.forEach((r) => {
+      const existing = map.get(r.reportDate) || {
+        date: r.reportDate.slice(5),
+        totalSales: 0,
+        cash: 0,
+        card: 0,
+        netSales: 0,
+      };
+      existing.totalSales += r.totalSalesHalalas / 100;
+      existing.cash += r.cashHalalas / 100;
+      existing.card += r.cardHalalas / 100;
+      existing.netSales += r.netSalesHalalas / 100;
+      map.set(r.reportDate, existing);
+    });
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, v]) => ({
+        ...v,
+        totalSales: Number(v.totalSales.toFixed(2)),
+        cash: Number(v.cash.toFixed(2)),
+        card: Number(v.card.toFixed(2)),
+        netSales: Number(v.netSales.toFixed(2)),
+      }));
+  }, [filteredReports]);
+
+  const branchPerformanceData = useMemo(() => {
+    const map = new Map<string, { branchName: string; totalSales: number; netSales: number; cash: number; card: number }>();
+    filteredReports.forEach((r) => {
+      const entry = map.get(r.branchId) || {
+        branchName: r.branchName,
+        totalSales: 0,
+        netSales: 0,
+        cash: 0,
+        card: 0,
+      };
+      entry.totalSales += r.totalSalesHalalas / 100;
+      entry.netSales += r.netSalesHalalas / 100;
+      entry.cash += r.cashHalalas / 100;
+      entry.card += r.cardHalalas / 100;
+      map.set(r.branchId, entry);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.totalSales - a.totalSales)
+      .map((v) => ({
+        ...v,
+        totalSales: Number(v.totalSales.toFixed(2)),
+        netSales: Number(v.netSales.toFixed(2)),
+      }));
+  }, [filteredReports]);
+
+  // Automatic missing report detection (respecting active branches, operatingDays, and no future dates)
+  const missingDetectionRows = useMemo(() => {
+    if (checkDate > todayIso) return [];
+    const weekday = getIsoWeekday(checkDate);
+    const reportsByBranch = new Map<string, DailyReport>();
+    reports
+      .filter((r) => r.reportDate === checkDate)
+      .forEach((r) => reportsByBranch.set(r.branchId, r));
+
+    return branches
+      .filter((b) => b.status === 'active')
+      .filter((b) => !b.operatingDays || b.operatingDays.length === 0 || b.operatingDays.includes(weekday))
+      .map((b) => {
+        const rep = reportsByBranch.get(b.branchId);
+        return {
+          branch: b,
+          report: rep || null,
+          status: rep ? rep.status : ('missing' as const),
+        };
+      });
+  }, [branches, reports, checkDate, todayIso]);
+
+  const filteredMissingRows = useMemo(() => {
+    if (missingFilter === 'all') return missingDetectionRows;
+    return missingDetectionRows.filter((row) => row.status === missingFilter);
+  }, [missingDetectionRows, missingFilter]);
+
+  const missingCount = missingDetectionRows.filter((r) => r.status === 'missing').length;
+  const pendingApprovalReports = useMemo(
+    () => reports.filter((r) => r.status === 'pending_approval'),
+    [reports],
+  );
+
+  const selectedBranchLabel =
+    selectedBranchId === 'all'
+      ? 'جميع الفروع'
+      : branches.find((b) => b.branchId === selectedBranchId)?.branchName || 'فرع محدد';
+
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      await exportReportsToExcel({
+        title: 'ملخص لوحة التحكم — تقارير المبيعات اليومية',
+        dateRangeLabel: `${startDate} إلى ${endDate}`,
+        branchLabel: selectedBranchLabel,
+        reports: filteredReports,
+      });
+      notify('success', 'تم تصدير ملف Excel بنجاح');
+    } catch (err) {
+      notify('error', 'فشل تصدير ملف Excel', parseArabicError(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handlePrintPdf = () => {
+    printReportsAsPdf({
+      title: 'ملخص لوحة التحكم — تقارير المبيعات اليومية',
+      dateRangeLabel: `${startDate} إلى ${endDate}`,
+      branchLabel: selectedBranchLabel,
+      reports: filteredReports,
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Filter & Actions Bar */}
+      <section className="rounded-xl border border-[#E2E8E4] bg-white p-4 sm:p-5">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-lg bg-[#F5F7F5] p-1">
+              {(
+                [
+                  { id: 'today', label: 'اليوم' },
+                  { id: '7d', label: '7 أيام' },
+                  { id: '30d', label: '30 يوماً' },
+                  { id: 'month', label: 'هذا الشهر' },
+                  { id: 'custom', label: 'نطاق مخصص' },
+                ] as { id: RangePreset; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => applyPreset(tab.id)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    preset === tab.id
+                      ? 'bg-[#123D2C] text-white'
+                      : 'text-[#64746C] hover:text-[#1E2923]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {preset === 'custom' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  value={startDate}
+                  max={endDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                />
+                <span className="text-xs text-[#64746C]">إلى</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate}
+                  max={todayIso}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {profile?.role === 'admin' && (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+              >
+                <option value="all">جميع الفروع ({branches.length})</option>
+                {branches.map((b) => (
+                  <option key={b.branchId} value={b.branchId}>
+                    {b.branchName}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#1E2923] hover:bg-[#F5F7F5] whitespace-nowrap"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>تحديث</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={exporting || filteredReports.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8E4] bg-white px-3 py-2 text-xs font-medium text-[#123D2C] hover:bg-[#F5F7F5] disabled:opacity-50 whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{exporting ? 'جاري التصدير...' : 'تصدير Excel'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintPdf}
+              disabled={filteredReports.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] disabled:opacity-50 whitespace-nowrap"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>طباعة / PDF</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Admin Empty-Setup Prompt when no branches exist yet */}
+      {!loading && profile?.role === 'admin' && branches.length === 0 && (
+        <section className="rounded-xl border border-[#C5A45A]/50 bg-white p-6">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-bold text-[#123D2C]">ابدأ بإعداد فروع ERIZQ</h2>
+              <p className="mt-1 text-sm text-[#64746C]">
+                لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن الموظفون من إرسال تقارير المبيعات
+                اليومية.
+              </p>
+            </div>
+            <Link
+              to="/branches"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D5B40] whitespace-nowrap"
+            >
+              <Building2 className="h-4 w-4" />
+              <span>إضافة أول فرع</span>
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* 6 Main KPI Cards */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {[
+          {
+            label: 'إجمالي المبيعات',
+            value: formatSARFromHalalas(kpis.totalSales),
+            meta: `${filteredReports.length} تقرير`,
+            accent: 'text-[#123D2C]',
+          },
+          {
+            label: 'إجمالي الكاش',
+            value: formatSARFromHalalas(kpis.cash),
+            meta:
+              kpis.totalSales > 0
+                ? `${Math.round((kpis.cash / kpis.totalSales) * 100)}% من المبيعات`
+                : '0% من المبيعات',
+            accent: 'text-[#1E2923]',
+          },
+          {
+            label: 'إجمالي الشبكة',
+            value: formatSARFromHalalas(kpis.card),
+            meta:
+              kpis.totalSales > 0
+                ? `${Math.round((kpis.card / kpis.totalSales) * 100)}% من المبيعات`
+                : '0% من المبيعات',
+            accent: 'text-[#1D5B40]',
+          },
+          {
+            label: 'إجمالي المصروفات',
+            value: formatSARFromHalalas(kpis.expenses),
+            meta:
+              kpis.totalSales > 0
+                ? `${((kpis.expenses / kpis.totalSales) * 100).toFixed(1)}% من المبيعات`
+                : '—',
+            accent: 'text-[#B7791F]',
+          },
+          {
+            label: 'إجمالي الإيداعات',
+            value: formatSARFromHalalas(kpis.deposit),
+            meta:
+              kpis.depositDiff === 0
+                ? 'مطابق للكاش تماماً'
+                : `فرق: ${formatSARFromHalalas(kpis.depositDiff)}`,
+            accent: kpis.depositDiff !== 0 ? 'text-[#DC3545]' : 'text-[#1E2923]',
+          },
+          {
+            label: 'صافي المبيعات',
+            value: formatSARFromHalalas(kpis.netSales),
+            meta: 'بعد خصم المصروفات',
+            accent: 'text-[#198754]',
+          },
+        ].map((card) => (
+          <div
+            key={card.label}
+            className="flex flex-col justify-between rounded-xl border border-[#E2E8E4] bg-white p-5"
+          >
+            <p className="text-xs font-medium text-[#64746C]">{card.label}</p>
+            {loading ? (
+              <div className="mt-3 h-7 w-28 animate-pulse rounded bg-[#F5F7F5]" />
+            ) : (
+              <p className={`mt-2.5 font-mono text-lg font-bold tabular-nums ${card.accent}`} dir="ltr">
+                {card.value}
+              </p>
+            )}
+            <p className="mt-2 text-[11px] text-[#64746C]">{card.meta}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Pending Amendments Banner */}
+      {pendingApprovalReports.length > 0 && (
+        <section className="rounded-xl border border-[#D69E2E]/40 bg-white p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B7791F]" />
+              <div>
+                <h2 className="text-sm font-bold text-[#1E2923]">
+                  تقارير بانتظار اعتماد التعديل ({pendingApprovalReports.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-[#64746C]">
+                  توجد طلبات تعديل مرفوعة من مديري الفروع وتحتاج إلى مراجعة واعتماد الإدارة.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/reports?status=pending_approval"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40] whitespace-nowrap"
+            >
+              <span>مراجعة الطلبات</span>
+              <ArrowUpLeft className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Charts Row */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Daily Sales Trend */}
+        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-7">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-[#1E2923]">اتجاه المبيعات اليومية وصافي المبيعات</h2>
+              <p className="mt-0.5 text-xs text-[#64746C]">
+                الفترة من {startDate} إلى {endDate} (بالريال السعودي)
+              </p>
+            </div>
+          </div>
+
+          {dailyTrendData.length === 0 ? (
+            <div className="flex h-64 flex-col items-center justify-center rounded-lg bg-[#F5F7F5] text-center">
+              <p className="text-sm font-medium text-[#1E2923]">لا توجد بيانات مبيعات ضمن الفترة المختارة</p>
+              <p className="mt-1 text-xs text-[#64746C]">ستظهر الرسوم البيانية فور إرسال التقارير اليومية من الفروع.</p>
+              <Link
+                to="/submit-report"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#123D2C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D5B40]"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>إضافة تقرير يومي</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="h-72 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={dailyTrendData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="erizqTotalFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#123D2C" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#123D2C" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="erizqNetFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#C5A45A" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#C5A45A" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64746C' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                  <Tooltip
+                    formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #E2E8E4',
+                      fontSize: '12px',
+                      direction: 'rtl',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Area
+                    type="monotone"
+                    dataKey="totalSales"
+                    name="إجمالي المبيعات"
+                    stroke="#123D2C"
+                    strokeWidth={2}
+                    fill="url(#erizqTotalFill)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="netSales"
+                    name="صافي المبيعات"
+                    stroke="#C5A45A"
+                    strokeWidth={2}
+                    fill="url(#erizqNetFill)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Cash vs Card & Branch Comparison */}
+        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 lg:col-span-5">
+          <div className="mb-4">
+            <h2 className="text-sm font-bold text-[#1E2923]">
+              {profile?.role === 'admin' ? 'أداء الفروع (إجمالي مقابل صافي المبيعات)' : 'مقارنة الكاش مقابل الشبكة'}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#64746C]">مشتق مباشرة من سجلات Cloud Firestore</p>
+          </div>
+
+          {(profile?.role === 'admin' ? branchPerformanceData : dailyTrendData).length === 0 ? (
+            <div className="flex h-64 items-center justify-center rounded-lg bg-[#F5F7F5] text-xs text-[#64746C]">
+              لا توجد بيانات للمقارنة في الفترة المحددة.
+            </div>
+          ) : (
+            <div className="h-72 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                {profile?.role === 'admin' ? (
+                  <BarChart data={branchPerformanceData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
+                    <XAxis dataKey="branchName" tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <Tooltip
+                      formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8E4', fontSize: '12px' }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#123D2C" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="netSales" name="صافي المبيعات" fill="#C5A45A" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                ) : (
+                  <BarChart data={dailyTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E5EAE6" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#64746C' }} />
+                    <Tooltip
+                      formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8E4', fontSize: '12px' }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar dataKey="cash" name="الكاش" fill="#123D2C" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="card" name="الشبكة" fill="#C5A45A" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Missing Branch Reports Detection + Recent Reports */}
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Missing Branch Reports Detection */}
+        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 xl:col-span-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-[#1E2923]">رصد التقارير المفقودة للفروع</h2>
+              <p className="mt-0.5 text-xs text-[#64746C]">
+                {formatArabicDate(checkDate)} · غير المرسلة: {missingCount}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-[#64746C]" />
+              <input
+                type="date"
+                value={checkDate}
+                max={todayIso}
+                onChange={(e) => setCheckDate(e.target.value)}
+                className="rounded-lg border border-[#E2E8E4] px-2.5 py-1.5 font-mono text-xs text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-[#F5F7F5] p-1">
+            {(
+              [
+                { id: 'all', label: `الكل (${missingDetectionRows.length})` },
+                { id: 'missing', label: `لم يتم الإرسال (${missingCount})` },
+                { id: 'submitted', label: 'تم الإرسال' },
+                { id: 'pending_approval', label: 'بانتظار الاعتماد' },
+              ] as { id: MissingFilter; label: string }[]
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setMissingFilter(f.id)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                  missingFilter === f.id
+                    ? 'bg-white text-[#123D2C] shadow-xs'
+                    : 'text-[#64746C] hover:text-[#1E2923]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            {filteredMissingRows.length === 0 ? (
+              <div className="rounded-lg bg-[#F5F7F5] py-8 text-center text-xs text-[#64746C]">
+                {branches.length === 0
+                  ? 'لا توجد فروع نشطة حالياً.'
+                  : 'لا توجد فروع مطابقة لحالة التصفية في هذا التاريخ.'}
+              </div>
+            ) : (
+              <table className="w-full text-right text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8E4] text-[#64746C]">
+                    <th className="py-2.5 font-semibold">الفرع</th>
+                    <th className="py-2.5 font-semibold">الحالة</th>
+                    <th className="py-2.5 font-semibold">وقت الإرسال</th>
+                    <th className="py-2.5 font-semibold">الموظف</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8E4]">
+                  {filteredMissingRows.map((row) => (
+                    <tr key={row.branch.branchId} className="hover:bg-[#F5F7F5]/70">
+                      <td className="py-3 font-medium text-[#1E2923]">
+                        {row.report ? (
+                          <Link
+                            to={`/reports/${row.report.reportId}`}
+                            className="hover:text-[#123D2C] hover:underline"
+                          >
+                            {row.branch.branchName}
+                          </Link>
+                        ) : (
+                          row.branch.branchName
+                        )}
+                      </td>
+                      <td className="py-3">
+                        <ReportStatusText status={row.status} />
+                      </td>
+                      <td className="py-3 font-mono text-[#64746C] tabular-nums">
+                        {row.report ? formatRiyadhTimeOnly(row.report.submittedAt) : '—'}
+                      </td>
+                      <td className="py-3 text-[#64746C]">
+                        {row.report?.employeeName || row.branch.managerName || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {/* Recent Submitted Reports */}
+        <div className="rounded-xl border border-[#E2E8E4] bg-white p-5 xl:col-span-7">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-[#1E2923]">أحدث التقارير المرسلة</h2>
+              <p className="mt-0.5 text-xs text-[#64746C]">اضغط على أي تقرير لعرض التفاصيل أو التعديل</p>
+            </div>
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#123D2C] hover:underline whitespace-nowrap"
+            >
+              <span>عرض كافة التقارير</span>
+              <ArrowUpLeft className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            {filteredReports.length === 0 ? (
+              <div className="rounded-lg bg-[#F5F7F5] py-10 text-center text-xs text-[#64746C]">
+                لم يتم إرسال أي تقارير خلال الفترة المحددة.
+              </div>
+            ) : (
+              <table className="w-full text-right text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8E4] text-[#64746C]">
+                    <th className="py-2.5 font-semibold">التاريخ</th>
+                    <th className="py-2.5 font-semibold">الفرع</th>
+                    <th className="py-2.5 font-semibold">إجمالي المبيعات</th>
+                    <th className="py-2.5 font-semibold">صافي المبيعات</th>
+                    <th className="py-2.5 font-semibold">فرق الإيداع</th>
+                    <th className="py-2.5 font-semibold">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8E4]">
+                  {filteredReports.slice(0, 8).map((rep) => (
+                    <tr key={rep.reportId} className="transition-colors hover:bg-[#F5F7F5]">
+                      <td className="py-3 font-mono text-[#64746C] tabular-nums">{rep.reportDate}</td>
+                      <td className="py-3 font-medium text-[#1E2923]">
+                        <Link to={`/reports/${rep.reportId}`} className="hover:text-[#123D2C] hover:underline">
+                          {rep.branchName}
+                        </Link>
+                      </td>
+                      <td className="py-3 font-mono font-semibold text-[#123D2C] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(rep.totalSalesHalalas)}
+                      </td>
+                      <td className="py-3 font-mono text-[#198754] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(rep.netSalesHalalas)}
+                      </td>
+                      <td
+                        className={`py-3 font-mono tabular-nums ${
+                          rep.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#DC3545]' : 'text-[#64746C]'
+                        }`}
+                        dir="ltr"
+                      >
+                        {formatSARFromHalalas(rep.depositDifferenceHalalas)}
+                      </td>
+                      <td className="py-3">
+                        <ReportStatusText status={rep.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

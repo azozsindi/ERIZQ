@@ -1,0 +1,590 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVE HELPERS ====================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isInternalUsernameAuth() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('^[a-z0-9._\\-]+@users\\.erizq\\.sa$');
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        isInternalUsernameAuth()
+      );
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 5 && email.size() <= 150 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function callerEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'AzozSindi23@gmail.com' ||
+        request.auth.token.email == 'azozsindi23@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasActiveUserProfile() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'username', 'email', 'branchId', 'branchName',
+          'role', 'accountStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'username', 'email', 'branchId', 'branchName',
+          'role', 'accountStatus', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ]) &&
+        isValidId(data.uid) && data.uid == uid &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 60 && data.username.matches('^[a-zA-Z0-9._\\-]+$') &&
+        isValidEmail(data.email) &&
+        data.branchId is string && data.branchId.size() <= 128 &&
+        data.branchName is string && data.branchName.size() <= 120 &&
+        data.role in ['admin', 'branch_manager', 'employee'] &&
+        data.accountStatus in ['active', 'inactive'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidUserInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'email', 'fullName', 'username', 'branchId', 'branchName',
+          'role', 'accountStatus', 'claimed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'email', 'fullName', 'username', 'branchId', 'branchName',
+          'role', 'accountStatus', 'claimed', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.inviteId) && data.inviteId == inviteId &&
+        isValidEmail(data.email) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 60 && data.username.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.branchId is string && data.branchId.size() <= 128 &&
+        data.branchName is string && data.branchName.size() <= 120 &&
+        data.role in ['admin', 'branch_manager', 'employee'] &&
+        data.accountStatus in ['active', 'inactive'] &&
+        data.claimed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) && data.uid == adminId &&
+        isValidEmail(data.email) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBranch(data, branchId) {
+      return data.keys().hasAll([
+          'branchId', 'branchName', 'branchCode', 'location',
+          'managerId', 'managerName', 'status', 'operatingDays',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'branchId', 'branchName', 'branchCode', 'location',
+          'managerId', 'managerName', 'status', 'operatingDays',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.branchId) && data.branchId == branchId &&
+        data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 120 &&
+        data.branchCode is string && data.branchCode.size() >= 2 && data.branchCode.size() <= 30 && data.branchCode.matches('^[A-Za-z0-9_\\-]+$') &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 200 &&
+        data.managerId is string && data.managerId.size() <= 128 &&
+        data.managerName is string && data.managerName.size() <= 120 &&
+        data.status in ['active', 'inactive'] &&
+        data.operatingDays is list && data.operatingDays.size() >= 1 && data.operatingDays.size() <= 7 && data.operatingDays[0] is int &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFinancialSnapshot(snap) {
+      return snap is map &&
+        snap.keys().hasAll([
+          'cashHalalas', 'cardHalalas', 'expensesHalalas', 'depositHalalas',
+          'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas'
+        ]) &&
+        snap.keys().hasOnly([
+          'cashHalalas', 'cardHalalas', 'expensesHalalas', 'depositHalalas',
+          'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas',
+          'notes', 'reason', 'requestedBy', 'requestedByName', 'requestedAt'
+        ]) &&
+        snap.cashHalalas is int && snap.cashHalalas >= 0 && snap.cashHalalas <= 100000000000 &&
+        snap.cardHalalas is int && snap.cardHalalas >= 0 && snap.cardHalalas <= 100000000000 &&
+        snap.expensesHalalas is int && snap.expensesHalalas >= 0 && snap.expensesHalalas <= 100000000000 &&
+        snap.depositHalalas is int && snap.depositHalalas >= 0 && snap.depositHalalas <= 100000000000 &&
+        snap.totalSalesHalalas == snap.cashHalalas + snap.cardHalalas &&
+        snap.netSalesHalalas == snap.totalSalesHalalas - snap.expensesHalalas &&
+        snap.depositDifferenceHalalas == snap.cashHalalas - snap.depositHalalas &&
+        (!('notes' in snap) || (snap.notes is string && snap.notes.size() <= 1000)) &&
+        (!('reason' in snap) || (snap.reason is string && snap.reason.size() <= 500)) &&
+        (!('requestedBy' in snap) || isValidId(snap.requestedBy)) &&
+        (!('requestedByName' in snap) || (snap.requestedByName is string && snap.requestedByName.size() <= 120)) &&
+        (!('requestedAt' in snap) || (snap.requestedAt is string && snap.requestedAt.size() <= 40));
+    }
+
+    function isValidDailyReport(data, reportId) {
+      return data.keys().hasAll([
+          'reportId', 'reportDate', 'reportMonth', 'reportYear',
+          'branchId', 'branchName', 'branchManagerId',
+          'employeeId', 'employeeName',
+          'cashHalalas', 'cardHalalas', 'expensesHalalas', 'depositHalalas',
+          'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas',
+          'cash', 'card', 'expenses', 'deposit',
+          'totalSales', 'netSales', 'depositDifference',
+          'notes', 'status', 'amendmentVersion', 'amendmentReason',
+          'originalValues', 'createdAt', 'submittedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'reportDate', 'reportMonth', 'reportYear',
+          'branchId', 'branchName', 'branchManagerId',
+          'employeeId', 'employeeName',
+          'cashHalalas', 'cardHalalas', 'expensesHalalas', 'depositHalalas',
+          'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas',
+          'cash', 'card', 'expenses', 'deposit',
+          'totalSales', 'netSales', 'depositDifference',
+          'notes', 'status', 'amendmentVersion', 'amendmentReason',
+          'originalValues', 'pendingAmendment', 'createdAt', 'submittedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.reportId) && data.reportId == reportId &&
+        data.reportDate is string && data.reportDate.size() == 10 && data.reportDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.reportMonth is string && data.reportMonth.size() == 7 && data.reportMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.reportYear is int && data.reportYear >= 2020 && data.reportYear <= 2100 &&
+        isValidId(data.branchId) &&
+        data.reportId == data.branchId + '_' + data.reportDate &&
+        data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 120 &&
+        data.branchManagerId is string && data.branchManagerId.size() <= 128 &&
+        isValidId(data.employeeId) &&
+        data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 120 &&
+        data.cashHalalas is int && data.cashHalalas >= 0 && data.cashHalalas <= 100000000000 &&
+        data.cardHalalas is int && data.cardHalalas >= 0 && data.cardHalalas <= 100000000000 &&
+        data.expensesHalalas is int && data.expensesHalalas >= 0 && data.expensesHalalas <= 100000000000 &&
+        data.depositHalalas is int && data.depositHalalas >= 0 && data.depositHalalas <= 100000000000 &&
+        data.totalSalesHalalas is int && data.totalSalesHalalas == data.cashHalalas + data.cardHalalas &&
+        data.netSalesHalalas is int && data.netSalesHalalas == data.totalSalesHalalas - data.expensesHalalas &&
+        data.depositDifferenceHalalas is int && data.depositDifferenceHalalas == data.cashHalalas - data.depositHalalas &&
+        data.cash is number && data.cash >= 0 &&
+        data.card is number && data.card >= 0 &&
+        data.expenses is number && data.expenses >= 0 &&
+        data.deposit is number && data.deposit >= 0 &&
+        data.totalSales is number &&
+        data.netSales is number &&
+        data.depositDifference is number &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.status in ['submitted', 'pending_approval', 'needs_amendment', 'approved'] &&
+        data.amendmentVersion is int && data.amendmentVersion >= 0 && data.amendmentVersion <= 500 &&
+        data.amendmentReason is string && data.amendmentReason.size() <= 500 &&
+        isValidFinancialSnapshot(data.originalValues) &&
+        (!('pendingAmendment' in data) || data.pendingAmendment == null || isValidFinancialSnapshot(data.pendingAmendment)) &&
+        data.createdAt is timestamp &&
+        data.submittedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, auditId) {
+      return data.keys().hasAll([
+          'auditId', 'action', 'actorId', 'actorName',
+          'branchId', 'branchName', 'reportId',
+          'previousValues', 'newValues', 'reason', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'auditId', 'action', 'actorId', 'actorName',
+          'branchId', 'branchName', 'reportId',
+          'previousValues', 'newValues', 'reason', 'timestamp'
+        ]) &&
+        isValidId(data.auditId) && data.auditId == auditId &&
+        data.action in [
+          'report_created', 'report_amended', 'amendment_requested',
+          'amendment_approved', 'amendment_rejected',
+          'branch_created', 'branch_updated', 'branch_status_changed',
+          'employee_created', 'employee_updated', 'employee_status_changed',
+          'role_changed', 'settings_updated'
+        ] &&
+        isValidId(data.actorId) && data.actorId == request.auth.uid &&
+        data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120 &&
+        data.branchId is string && data.branchId.size() <= 128 &&
+        data.branchName is string && data.branchName.size() <= 120 &&
+        data.reportId is string && data.reportId.size() <= 128 &&
+        data.previousValues is map &&
+        data.newValues is map &&
+        data.reason is string && data.reason.size() <= 500 &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'notificationId', 'recipientId', 'title', 'message',
+          'type', 'read', 'link', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'notificationId', 'recipientId', 'title', 'message',
+          'type', 'read', 'link', 'createdAt'
+        ]) &&
+        isValidId(data.notificationId) && data.notificationId == notificationId &&
+        isValidId(data.recipientId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 500 &&
+        data.type in ['report', 'amendment', 'missing', 'system'] &&
+        data.read is bool &&
+        data.link is string && data.link.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll([
+          'applicationName', 'timezone', 'currency',
+          'allowBackdatedReports', 'maxBackdateDays',
+          'requireNotesOnDepositDiff', 'depositDiffThresholdHalalas',
+          'defaultOperatingDays', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicationName', 'timezone', 'currency',
+          'allowBackdatedReports', 'maxBackdateDays',
+          'requireNotesOnDepositDiff', 'depositDiffThresholdHalalas',
+          'defaultOperatingDays', 'updatedAt'
+        ]) &&
+        data.applicationName is string && data.applicationName.size() >= 2 && data.applicationName.size() <= 100 &&
+        data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 60 &&
+        data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10 &&
+        data.allowBackdatedReports is bool &&
+        data.maxBackdateDays is int && data.maxBackdateDays >= 0 && data.maxBackdateDays <= 90 &&
+        data.requireNotesOnDepositDiff is bool &&
+        data.depositDiffThresholdHalalas is int && data.depositDiffThresholdHalalas >= 0 && data.depositDiffThresholdHalalas <= 100000000 &&
+        data.defaultOperatingDays is list && data.defaultOperatingDays.size() >= 1 && data.defaultOperatingDays.size() <= 7 && data.defaultOperatingDays[0] is int &&
+        data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTIONS ====================
+
+    // Connection probe document (read-only ping)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Trusted Admin Markers
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(adminId) &&
+        isValidAdminMarker(incoming(), adminId) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (isBootstrappedAdmin() && adminId == request.auth.uid));
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // User Profiles (PII-isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isBootstrappedAdmin() && isOwner(userId) && incoming().role == 'admin' && incoming().accountStatus == 'active') ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            incoming().email == request.auth.token.email.lower() &&
+            incoming().accountStatus == 'active' &&
+            exists(/databases/$(database)/documents/userInvites/$(callerEmailKey())) &&
+            get(/databases/$(database)/documents/userInvites/$(callerEmailKey())).data.claimed == false &&
+            get(/databases/$(database)/documents/userInvites/$(callerEmailKey())).data.accountStatus == 'active' &&
+            incoming().role == get(/databases/$(database)/documents/userInvites/$(callerEmailKey())).data.role &&
+            incoming().branchId == get(/databases/$(database)/documents/userInvites/$(callerEmailKey())).data.branchId &&
+            getAfter(/databases/$(database)/documents/userInvites/$(callerEmailKey())).data.claimed == true
+          )
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Administrator can update employee details, role, branch, status
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'username', 'branchId', 'branchName', 'role', 'accountStatus', 'updatedAt', 'lastLoginAt'
+          ])) ||
+          // Tier 2: Owner can only refresh their lastLoginAt and updatedAt timestamps
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Pre-provisioned Employee Invites (Admin managed; matched on first sign-in)
+    match /userInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() ||
+        (isEmailVerified() && inviteId == callerEmailKey())
+      );
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(inviteId) &&
+        isValidUserInvite(incoming(), inviteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(inviteId) &&
+        isValidUserInvite(incoming(), inviteId) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            inviteId == callerEmailKey() &&
+            existing().email == request.auth.token.email.lower() &&
+            existing().claimed == false &&
+            incoming().claimed == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // Branches
+    match /branches/{branchId} {
+      allow get: if isValidId(branchId) && (
+        isAdmin() ||
+        (hasActiveUserProfile() && getUserProfile().branchId == branchId)
+      );
+      allow list: if isAdmin() || (isVerified() && existing().managerId == request.auth.uid);
+
+      allow create: if isAdmin() &&
+        isValidId(branchId) &&
+        isValidBranch(incoming(), branchId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(branchId) &&
+        isValidBranch(incoming(), branchId) &&
+        incoming().branchId == existing().branchId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'branchName', 'branchCode', 'location', 'managerId', 'managerName', 'status', 'operatingDays', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Daily Sales Reports (Deterministic key: branchId_reportDate prevents duplicates)
+    match /dailyReports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin() ||
+        (hasActiveUserProfile() && (
+          existing().employeeId == request.auth.uid ||
+          (getUserProfile().role == 'branch_manager' && existing().branchId == getUserProfile().branchId)
+        ))
+      );
+
+      // Secure list query: strictly evaluates resource.data without O(n) get() calls
+      allow list: if isAdmin() || (
+        isVerified() && (
+          existing().employeeId == request.auth.uid ||
+          existing().branchManagerId == request.auth.uid
+        )
+      );
+
+      // Create: One report per branch per date; verifies active branch exists
+      allow create: if isVerified() &&
+        isValidId(reportId) &&
+        isValidDailyReport(incoming(), reportId) &&
+        incoming().createdAt == request.time &&
+        incoming().submittedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().amendmentVersion == 0 &&
+        incoming().status == 'submitted' &&
+        exists(/databases/$(database)/documents/branches/$(incoming().branchId)) &&
+        get(/databases/$(database)/documents/branches/$(incoming().branchId)).data.status == 'active' && (
+          isAdmin() ||
+          (
+            hasActiveUserProfile() &&
+            incoming().employeeId == request.auth.uid &&
+            getUserProfile().branchId == incoming().branchId
+          )
+        );
+
+      // Action-based Update:
+      // 1) Admin direct amendment, approval/rejection, or branch manager sync
+      // 2) Branch Manager requesting an amendment on their branch's report
+      allow update: if isVerified() &&
+        isValidId(reportId) &&
+        isValidDailyReport(incoming(), reportId) &&
+        incoming().reportId == existing().reportId &&
+        incoming().reportDate == existing().reportDate &&
+        incoming().branchId == existing().branchId &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().originalValues == existing().originalValues &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().submittedAt == existing().submittedAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Admin amendment / approval / branch manager sync
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'cashHalalas', 'cardHalalas', 'expensesHalalas', 'depositHalalas',
+            'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas',
+            'cash', 'card', 'expenses', 'deposit',
+            'totalSales', 'netSales', 'depositDifference',
+            'notes', 'status', 'amendmentVersion', 'amendmentReason',
+            'pendingAmendment', 'branchManagerId', 'branchName', 'updatedAt'
+          ])) ||
+          // Action 2: Branch Manager requesting amendment (sets pendingAmendment + status = pending_approval)
+          (
+            hasActiveUserProfile() &&
+            getUserProfile().role == 'branch_manager' &&
+            existing().branchId == getUserProfile().branchId &&
+            existing().status != 'pending_approval' &&
+            incoming().status == 'pending_approval' &&
+            incoming().pendingAmendment != null &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'amendmentReason', 'pendingAmendment', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Immutable Append-Only Audit Logs
+    match /auditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(auditId) &&
+        isValidAuditLog(incoming(), auditId) &&
+        incoming().timestamp == request.time && (
+          isAdmin() ||
+          (hasActiveUserProfile() && incoming().action in ['report_created', 'amendment_requested'])
+        );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isVerified() && existing().recipientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && existing().recipientId == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().createdAt == request.time &&
+        incoming().read == false && (
+          isAdmin() ||
+          (hasActiveUserProfile() && incoming().recipientId == 'admins')
+        );
+
+      allow update: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().notificationId == existing().notificationId &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) && (
+          isAdmin() ||
+          existing().recipientId == request.auth.uid
+        );
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // System Settings
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'global' && (isAdmin() || hasActiveUserProfile());
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'global' &&
+        isValidSystemSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'global' &&
+        isValidSystemSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'applicationName', 'timezone', 'currency',
+          'allowBackdatedReports', 'maxBackdateDays',
+          'requireNotesOnDepositDiff', 'depositDiffThresholdHalalas',
+          'defaultOperatingDays', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}

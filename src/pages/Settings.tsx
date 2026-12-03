@@ -1,0 +1,277 @@
+import React, { useEffect, useState } from 'react';
+import { Save, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { parseArabicError } from '../services/firestoreError';
+import {
+  DEFAULT_SYSTEM_SETTINGS,
+  fetchSystemSettings,
+  saveSystemSettings,
+} from '../services/settingsService';
+import { SystemSettings } from '../types/erizq';
+import { ARABIC_WEEKDAYS, formatRiyadhDateTime } from '../utils/finance';
+
+export function SettingsPage() {
+  const { profile } = useAuth();
+  const { notify } = useToast();
+
+  const [existing, setExisting] = useState<SystemSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [applicationName, setApplicationName] = useState(DEFAULT_SYSTEM_SETTINGS.applicationName);
+  const [timezone, setTimezone] = useState(DEFAULT_SYSTEM_SETTINGS.timezone);
+  const [currency, setCurrency] = useState(DEFAULT_SYSTEM_SETTINGS.currency);
+  const [allowBackdatedReports, setAllowBackdatedReports] = useState(
+    DEFAULT_SYSTEM_SETTINGS.allowBackdatedReports,
+  );
+  const [maxBackdateDays, setMaxBackdateDays] = useState(DEFAULT_SYSTEM_SETTINGS.maxBackdateDays);
+  const [requireNotesOnDepositDiff, setRequireNotesOnDepositDiff] = useState(
+    DEFAULT_SYSTEM_SETTINGS.requireNotesOnDepositDiff,
+  );
+  const [thresholdRiyals, setThresholdRiyals] = useState(
+    DEFAULT_SYSTEM_SETTINGS.depositDiffThresholdHalalas / 100,
+  );
+  const [defaultOperatingDays, setDefaultOperatingDays] = useState<number[]>(
+    DEFAULT_SYSTEM_SETTINGS.defaultOperatingDays,
+  );
+
+  useEffect(() => {
+    fetchSystemSettings()
+      .then((docData) => {
+        if (docData) {
+          setExisting(docData);
+          setApplicationName(docData.applicationName);
+          setTimezone(docData.timezone);
+          setCurrency(docData.currency);
+          setAllowBackdatedReports(docData.allowBackdatedReports);
+          setMaxBackdateDays(docData.maxBackdateDays);
+          setRequireNotesOnDepositDiff(docData.requireNotesOnDepositDiff);
+          setThresholdRiyals(docData.depositDiffThresholdHalalas / 100);
+          setDefaultOperatingDays(docData.defaultOperatingDays || [0, 1, 2, 3, 4, 5, 6]);
+        }
+      })
+      .catch((err) => notify('error', 'تعذر تحميل إعدادات النظام', parseArabicError(err)))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleDay = (day: number) => {
+    setDefaultOperatingDays((prev) =>
+      prev.includes(day) ? (prev.length > 1 ? prev.filter((d) => d !== day) : prev) : [...prev, day].sort(),
+    );
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || saving) return;
+
+    setSaving(true);
+    try {
+      await saveSystemSettings(
+        {
+          applicationName,
+          timezone,
+          currency,
+          allowBackdatedReports,
+          maxBackdateDays: Number(maxBackdateDays) || 0,
+          requireNotesOnDepositDiff,
+          depositDiffThresholdHalalas: Math.max(0, Math.round(Number(thresholdRiyals || 0) * 100)),
+          defaultOperatingDays,
+        },
+        existing,
+        profile,
+      );
+      const refreshed = await fetchSystemSettings();
+      if (refreshed) setExisting(refreshed);
+      notify('success', 'تم حفظ إعدادات النظام وتوثيقها في سجل التدقيق');
+    } catch (err) {
+      notify('error', 'تعذر حفظ الإعدادات', parseArabicError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-[#E2E8E4] bg-white p-10 text-center text-sm text-[#64746C]">
+        جاري تحميل إعدادات النظام...
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <form onSubmit={handleSave} className="space-y-6 rounded-xl border border-[#E2E8E4] bg-white p-6 sm:p-8">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8E4] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#1E2923]">إعدادات وضوابط نظام ERIZQ</h2>
+            <p className="mt-1 text-xs text-[#64746C]">
+              تتحكم هذه القواعد في صلاحية التواريخ السابقة، إلزامية الملاحظات عند فوارق الإيداع، وأيام التشغيل الافتراضية.
+            </p>
+          </div>
+          {existing?.updatedAt && (
+            <span className="font-mono text-[11px] text-[#64746C]">
+              آخر تحديث: {formatRiyadhDateTime(existing.updatedAt)}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">اسم النظام</label>
+            <input
+              type="text"
+              required
+              value={applicationName}
+              onChange={(e) => setApplicationName(e.target.value)}
+              className="w-full rounded-lg border border-[#E2E8E4] px-3.5 py-2.5 text-sm text-[#1E2923] focus:border-[#123D2C] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">المنطقة الزمنية الرسمية</label>
+            <input
+              type="text"
+              dir="ltr"
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="w-full rounded-lg border border-[#E2E8E4] bg-[#F5F7F5] px-3.5 py-2.5 text-left font-mono text-sm text-[#1E2923]"
+              readOnly
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">العملة المعتمدة</label>
+            <input
+              type="text"
+              dir="ltr"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              className="w-full rounded-lg border border-[#E2E8E4] bg-[#F5F7F5] px-3.5 py-2.5 text-left font-mono text-sm text-[#1E2923]"
+              readOnly
+            />
+          </div>
+        </div>
+
+        <div className="space-y-4 border-t border-[#E2E8E4] pt-5">
+          <h3 className="text-sm font-bold text-[#1E2923]">قواعد إرسال التقارير اليومية</h3>
+
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={allowBackdatedReports}
+              onChange={(e) => setAllowBackdatedReports(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-[#E2E8E4] accent-[#123D2C]"
+            />
+            <div>
+              <span className="block text-xs font-semibold text-[#1E2923]">
+                السماح للموظفين باختيار تواريخ سابقة عند الإرسال
+              </span>
+              <span className="block text-xs text-[#64746C]">
+                في حال التعطيل، يُقصر الإرسال للموظفين على تاريخ اليوم الحالي بتوقيت الرياض فقط.
+              </span>
+            </div>
+          </label>
+
+          {allowBackdatedReports && (
+            <div className="max-w-xs pr-7">
+              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+                الحد الأقصى للأيام السابقة المسموح بها
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={90}
+                value={maxBackdateDays}
+                onChange={(e) => setMaxBackdateDays(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 font-mono text-sm text-[#1E2923]"
+              />
+            </div>
+          )}
+
+          <label className="flex cursor-pointer items-start gap-3 pt-2">
+            <input
+              type="checkbox"
+              checked={requireNotesOnDepositDiff}
+              onChange={(e) => setRequireNotesOnDepositDiff(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-[#E2E8E4] accent-[#123D2C]"
+            />
+            <div>
+              <span className="block text-xs font-semibold text-[#1E2923]">
+                إلزامية إدخال ملاحظات عند وجود فرق في الإيداع البنكي
+              </span>
+              <span className="block text-xs text-[#64746C]">
+                يطلب النظام توضيحاً كتابياً إذا تجاوز الفرق بين الكاش والإيداع الحد المحدد أدناه.
+              </span>
+            </div>
+          </label>
+
+          {requireNotesOnDepositDiff && (
+            <div className="max-w-xs pr-7">
+              <label className="mb-1.5 block text-xs font-semibold text-[#1E2923]">
+                حد فرق الإيداع الموجب للتوضيح (ر.س)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                dir="ltr"
+                value={thresholdRiyals}
+                onChange={(e) => setThresholdRiyals(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E2E8E4] px-3 py-2 text-left font-mono text-sm text-[#1E2923]"
+              />
+            </div>
+          )}
+
+          <div className="pt-2">
+            <label className="mb-2 block text-xs font-semibold text-[#1E2923]">
+              أيام التشغيل الافتراضية للفروع الجديدة
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {ARABIC_WEEKDAYS.map((w) => {
+                const selected = defaultOperatingDays.includes(w.day);
+                return (
+                  <button
+                    key={w.day}
+                    type="button"
+                    onClick={() => toggleDay(w.day)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'border-[#123D2C] bg-[#123D2C] text-white'
+                        : 'border-[#E2E8E4] bg-white text-[#64746C] hover:bg-[#F5F7F5]'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end border-t border-[#E2E8E4] pt-5">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#123D2C] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#1D5B40] disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            <span>{saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}</span>
+          </button>
+        </div>
+      </form>
+
+      <div className="rounded-xl border border-[#E2E8E4] bg-white p-5">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#123D2C]" />
+          <div className="text-xs leading-relaxed text-[#64746C]">
+            <p className="font-bold text-[#1E2923]">الحماية وقواعد الأمان المطبّقة في ERIZQ</p>
+            <p className="mt-1">
+              يتم التحقق من كافة الحسابات المالية بالهللة (وحدة صحيحة) على خادم API مع حفظ كلمات المرور مشفّرة
+              وعزل صلاحيات الفروع على الخادم، ومنع التكرار بمفتاح فريد لكل فرع وتاريخ مع سجل تدقيق غير قابل للتعديل.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

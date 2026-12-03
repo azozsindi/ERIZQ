@@ -1,0 +1,8 @@
+{
+  "name": "ERIZQ – نظام إدارة تقارير المبيعات اليومية",
+  "description": "منصة مركزية آمنة لإدارة تقارير المبيعات اليومية للفروع والتحليل المالي والتدقيق لشركة ERIZQ في المملكة العربية السعودية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

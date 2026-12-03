@@ -1,0 +1,617 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ERIZQ system user profile containing role, branch assignment, and account status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "branch_manager", "employee"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "username",
+        "email",
+        "branchId",
+        "branchName",
+        "role",
+        "accountStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Administrator pre-provisioned account invite linking an email address to an assigned role and branch.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "branch_manager", "employee"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "claimed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "inviteId",
+        "email",
+        "fullName",
+        "username",
+        "branchId",
+        "branchName",
+        "role",
+        "accountStatus",
+        "claimed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document designating a user UID as an ERIZQ administrator.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Retail branch operating under ERIZQ with manager assignment and operating schedule.",
+      "type": "object",
+      "properties": {
+        "branchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "branchCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[A-Za-z0-9_\\-]+$"
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "managerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "managerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "operatingDays": {
+          "type": "array",
+          "description": "Array of weekday integers (0=Sun..6=Sat), max 7 items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "branchId",
+        "branchName",
+        "branchCode",
+        "location",
+        "managerId",
+        "managerName",
+        "status",
+        "operatingDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyReport": {
+      "title": "DailyReport",
+      "description": "Daily financial sales report keyed deterministically by branchId_reportDate.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "reportMonth": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "reportYear": {
+          "type": "integer"
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "branchManagerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "cashHalalas": {
+          "type": "integer"
+        },
+        "cardHalalas": {
+          "type": "integer"
+        },
+        "expensesHalalas": {
+          "type": "integer"
+        },
+        "depositHalalas": {
+          "type": "integer"
+        },
+        "totalSalesHalalas": {
+          "type": "integer"
+        },
+        "netSalesHalalas": {
+          "type": "integer"
+        },
+        "depositDifferenceHalalas": {
+          "type": "integer"
+        },
+        "cash": {
+          "type": "number"
+        },
+        "card": {
+          "type": "number"
+        },
+        "expenses": {
+          "type": "number"
+        },
+        "deposit": {
+          "type": "number"
+        },
+        "totalSales": {
+          "type": "number"
+        },
+        "netSales": {
+          "type": "number"
+        },
+        "depositDifference": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "pending_approval", "needs_amendment", "approved"]
+        },
+        "amendmentVersion": {
+          "type": "integer"
+        },
+        "amendmentReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "originalValues": {
+          "type": "object"
+        },
+        "pendingAmendment": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "reportDate",
+        "reportMonth",
+        "reportYear",
+        "branchId",
+        "branchName",
+        "branchManagerId",
+        "employeeId",
+        "employeeName",
+        "cashHalalas",
+        "cardHalalas",
+        "expensesHalalas",
+        "depositHalalas",
+        "totalSalesHalalas",
+        "netSalesHalalas",
+        "depositDifferenceHalalas",
+        "cash",
+        "card",
+        "expenses",
+        "deposit",
+        "totalSales",
+        "netSales",
+        "depositDifference",
+        "notes",
+        "status",
+        "amendmentVersion",
+        "amendmentReason",
+        "originalValues",
+        "createdAt",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit trail recording financial and administrative events.",
+      "type": "object",
+      "properties": {
+        "auditId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "report_created",
+            "report_amended",
+            "amendment_requested",
+            "amendment_approved",
+            "amendment_rejected",
+            "branch_created",
+            "branch_updated",
+            "branch_status_changed",
+            "employee_created",
+            "employee_updated",
+            "employee_status_changed",
+            "role_changed",
+            "settings_updated"
+          ]
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reportId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "previousValues": {
+          "type": "object"
+        },
+        "newValues": {
+          "type": "object"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "auditId",
+        "action",
+        "actorId",
+        "actorName",
+        "branchId",
+        "branchName",
+        "reportId",
+        "previousValues",
+        "newValues",
+        "reason",
+        "timestamp"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Operational notification delivered to an administrator or branch user.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500
+        },
+        "type": {
+          "type": "string",
+          "enum": ["report", "amendment", "missing", "system"]
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "notificationId",
+        "recipientId",
+        "title",
+        "message",
+        "type",
+        "read",
+        "link",
+        "createdAt"
+      ]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global ERIZQ configuration for timezone, currency, and reporting controls.",
+      "type": "object",
+      "properties": {
+        "applicationName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 10
+        },
+        "allowBackdatedReports": {
+          "type": "boolean"
+        },
+        "maxBackdateDays": {
+          "type": "integer"
+        },
+        "requireNotesOnDepositDiff": {
+          "type": "boolean"
+        },
+        "depositDiffThresholdHalalas": {
+          "type": "integer"
+        },
+        "defaultOperatingDays": {
+          "type": "array",
+          "description": "Default weekday operating schedule (0=Sun..6=Sat), max 7 items."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "applicationName",
+        "timezone",
+        "currency",
+        "allowBackdatedReports",
+        "maxBackdateDays",
+        "requireNotesOnDepositDiff",
+        "depositDiffThresholdHalalas",
+        "defaultOperatingDays",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID with RBAC role and assigned branch."
+    },
+    "/userInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Admin-created pre-provisioned employee accounts matched on first sign-in."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted marker documents identifying ERIZQ administrators."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "ERIZQ retail branches with operating schedules and assigned managers."
+    },
+    "/dailyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/DailyReport" },
+      "description": "Daily branch sales reports keyed by branchId_reportDate to enforce uniqueness."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit trail for all financial and admin actions."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Role-scoped operational alerts and amendment notifications."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global ERIZQ system configuration document (global)."
+    }
+  }
+}
