@@ -90,21 +90,11 @@ function validateLocally(
   };
 }
 
-function isApiUnavailable(err: unknown): boolean {
-  if (err instanceof ApiHttpError) {
-    return (
-      err.code === 'API_UNAVAILABLE' ||
-      err.status === 404 ||
-      err.status === 405 ||
-      err.status === 502 ||
-      err.status === 503 ||
-      err.status === 504
-    );
-  }
+function isExplicitValidationRejection(err: unknown): boolean {
   return (
-    err instanceof TypeError ||
-    err instanceof SyntaxError ||
-    (err instanceof Error && err.message.includes('Failed to fetch'))
+    err instanceof ApiHttpError &&
+    err.status === 400 &&
+    err.code !== 'API_UNAVAILABLE'
   );
 }
 
@@ -112,7 +102,8 @@ export async function submitDailyReport(
   input: SubmitDailyReportInput,
   actor: UserProfile,
 ): Promise<DailyReport> {
-  // Authoritative server-side financial validation (bound to erizq-9de0c token)
+  // Authoritative server-side financial validation when Express API is reachable;
+  // seamlessly falls back to local integer-halalas validation (also enforced by Firestore rules) on static hosting.
   let validated: ServerValidationResponse;
   try {
     validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
@@ -124,7 +115,7 @@ export async function submitDailyReport(
       notes: input.notes,
     });
   } catch (err) {
-    if (!isApiUnavailable(err)) {
+    if (isExplicitValidationRejection(err)) {
       throw err;
     }
     validated = validateLocally(
@@ -216,25 +207,29 @@ export async function submitDailyReport(
     handleFirestoreError(error, OperationType.CREATE, `dailyReports/${reportId}`);
   }
 
-  await createAuditLog({
-    action: 'report_created',
-    actorId: actor.uid,
-    actorName: actor.fullName,
-    branchId: input.branch.branchId,
-    branchName: input.branch.branchName,
-    reportId,
-    newValues: {
-      reportDate: validated.reportDate,
-      cash: validated.cash,
-      card: validated.card,
-      expenses: validated.expenses,
-      deposit: validated.deposit,
-      totalSales: validated.totalSales,
-      netSales: validated.netSales,
-      depositDifference: validated.depositDifference,
-    },
-    reason: 'إرسال تقرير المبيعات اليومي',
-  });
+  try {
+    await createAuditLog({
+      action: 'report_created',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: input.branch.branchId,
+      branchName: input.branch.branchName,
+      reportId,
+      newValues: {
+        reportDate: validated.reportDate,
+        cash: validated.cash,
+        card: validated.card,
+        expenses: validated.expenses,
+        deposit: validated.deposit,
+        totalSales: validated.totalSales,
+        netSales: validated.netSales,
+        depositDifference: validated.depositDifference,
+      },
+      reason: 'إرسال تقرير المبيعات اليومي',
+    });
+  } catch (auditErr) {
+    console.warn('Non-blocking audit log error after report creation:', auditErr);
+  }
 
   try {
     const notifId = generateRecordId('ntf');
@@ -372,7 +367,7 @@ export async function adminAmendReport(
       notes: input.notes,
     });
   } catch (err) {
-    if (!isApiUnavailable(err)) {
+    if (isExplicitValidationRejection(err)) {
       throw err;
     }
     validated = validateLocally(

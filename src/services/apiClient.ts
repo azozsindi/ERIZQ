@@ -41,9 +41,9 @@ async function sendJsonRequest<T>(method: 'POST' | 'PATCH', url: string, body: u
         if (data.error) message = data.error;
         if (data.code) code = data.code;
       } catch {
-        // ignore json parse error
+        code = 'API_UNAVAILABLE';
       }
-    } else if (contentType.includes('text/html')) {
+    } else {
       code = 'API_UNAVAILABLE';
     }
     throw new ApiHttpError(message, res.status, code);
@@ -85,14 +85,14 @@ export async function apiPostBlob(url: string, body: unknown): Promise<Blob> {
         if (data.error) message = data.error;
         if (data.code) code = data.code;
       } catch {
-        // ignore
+        code = 'API_UNAVAILABLE';
       }
-    } else if (contentType.includes('text/html')) {
+    } else {
       code = 'API_UNAVAILABLE';
     }
     throw new ApiHttpError(message, res.status, code);
   }
-  if (contentType.includes('text/html')) {
+  if (contentType.includes('text/html') || contentType.includes('text/plain')) {
     throw new ApiHttpError('خادم التصدير غير متاح على هذه الاستضافة.', 503, 'API_UNAVAILABLE');
   }
   return await res.blob();

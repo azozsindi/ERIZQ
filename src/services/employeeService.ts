@@ -309,8 +309,17 @@ export async function updateEmployeeProfile(
 }
 
 export async function resetEmployeePassword(uid: string, newPassword: string): Promise<void> {
-  await apiPostJson<{ ok: boolean }>(
-    `/api/admin/employees/${encodeURIComponent(uid)}/reset-password`,
-    { newPassword },
-  );
+  try {
+    await apiPostJson<{ ok: boolean }>(
+      `/api/admin/employees/${encodeURIComponent(uid)}/reset-password`,
+      { newPassword },
+    );
+  } catch (err) {
+    if (shouldFallbackToClient(err)) {
+      throw new Error(
+        'تغيير كلمة مرور حساب آخر يتطلب تشغيل خادم Firebase Admin SDK أو تعديلها مباشرة من Firebase Console → Authentication → Users.',
+      );
+    }
+    throw err;
+  }
 }
