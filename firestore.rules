@@ -77,6 +77,15 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
     }
 
+    function isNumber(v) {
+      return v is int || v is float;
+    }
+
+    function isActiveBranch(branchId) {
+      return exists(/databases/$(database)/documents/branches/$(branchId)) &&
+        get(/databases/$(database)/documents/branches/$(branchId)).data.status == 'active';
+    }
+
     function getUserProfile() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -140,7 +149,7 @@ service cloud.firestore {
         data.managerId is string && data.managerId.size() <= 128 &&
         data.managerName is string && data.managerName.size() <= 120 &&
         data.status in ['active', 'inactive'] &&
-        data.operatingDays is list && data.operatingDays.size() >= 1 && data.operatingDays.size() <= 7 && data.operatingDays[0] is int &&
+        data.operatingDays is list && data.operatingDays.size() >= 1 && data.operatingDays.size() <= 7 && isNumber(data.operatingDays[0]) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -156,13 +165,13 @@ service cloud.firestore {
           'totalSalesHalalas', 'netSalesHalalas', 'depositDifferenceHalalas',
           'notes', 'reason', 'requestedBy', 'requestedByName', 'requestedAt'
         ]) &&
-        snap.cashHalalas is int && snap.cashHalalas >= 0 && snap.cashHalalas <= 100000000000 &&
-        snap.cardHalalas is int && snap.cardHalalas >= 0 && snap.cardHalalas <= 100000000000 &&
-        snap.expensesHalalas is int && snap.expensesHalalas >= 0 && snap.expensesHalalas <= 100000000000 &&
-        snap.depositHalalas is int && snap.depositHalalas >= 0 && snap.depositHalalas <= 100000000000 &&
-        snap.totalSalesHalalas == snap.cashHalalas + snap.cardHalalas &&
-        snap.netSalesHalalas == snap.totalSalesHalalas - snap.expensesHalalas &&
-        snap.depositDifferenceHalalas == snap.cashHalalas - snap.depositHalalas &&
+        isNumber(snap.cashHalalas) && snap.cashHalalas >= 0 && snap.cashHalalas <= 100000000000 &&
+        isNumber(snap.cardHalalas) && snap.cardHalalas >= 0 && snap.cardHalalas <= 100000000000 &&
+        isNumber(snap.expensesHalalas) && snap.expensesHalalas >= 0 && snap.expensesHalalas <= 100000000000 &&
+        isNumber(snap.depositHalalas) && snap.depositHalalas >= 0 && snap.depositHalalas <= 100000000000 &&
+        isNumber(snap.totalSalesHalalas) && snap.totalSalesHalalas == snap.cashHalalas + snap.cardHalalas &&
+        isNumber(snap.netSalesHalalas) && snap.netSalesHalalas == snap.totalSalesHalalas - snap.expensesHalalas &&
+        isNumber(snap.depositDifferenceHalalas) && snap.depositDifferenceHalalas == snap.cashHalalas - snap.depositHalalas &&
         (!('notes' in snap) || (snap.notes is string && snap.notes.size() <= 1000)) &&
         (!('reason' in snap) || (snap.reason is string && snap.reason.size() <= 500)) &&
         (!('requestedBy' in snap) || isValidId(snap.requestedBy)) &&
@@ -196,30 +205,30 @@ service cloud.firestore {
         isValidId(data.reportId) && data.reportId == reportId &&
         data.reportDate is string && data.reportDate.size() == 10 && data.reportDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         data.reportMonth is string && data.reportMonth.size() == 7 && data.reportMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
-        data.reportYear is int && data.reportYear >= 2020 && data.reportYear <= 2100 &&
+        isNumber(data.reportYear) && data.reportYear >= 2020 && data.reportYear <= 2100 &&
         isValidId(data.branchId) &&
         data.reportId == data.branchId + '_' + data.reportDate &&
         data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 120 &&
         data.branchManagerId is string && data.branchManagerId.size() <= 128 &&
         isValidId(data.employeeId) &&
         data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 120 &&
-        data.cashHalalas is int && data.cashHalalas >= 0 && data.cashHalalas <= 100000000000 &&
-        data.cardHalalas is int && data.cardHalalas >= 0 && data.cardHalalas <= 100000000000 &&
-        data.expensesHalalas is int && data.expensesHalalas >= 0 && data.expensesHalalas <= 100000000000 &&
-        data.depositHalalas is int && data.depositHalalas >= 0 && data.depositHalalas <= 100000000000 &&
-        data.totalSalesHalalas is int && data.totalSalesHalalas == data.cashHalalas + data.cardHalalas &&
-        data.netSalesHalalas is int && data.netSalesHalalas == data.totalSalesHalalas - data.expensesHalalas &&
-        data.depositDifferenceHalalas is int && data.depositDifferenceHalalas == data.cashHalalas - data.depositHalalas &&
-        data.cash is number && data.cash >= 0 &&
-        data.card is number && data.card >= 0 &&
-        data.expenses is number && data.expenses >= 0 &&
-        data.deposit is number && data.deposit >= 0 &&
-        data.totalSales is number &&
-        data.netSales is number &&
-        data.depositDifference is number &&
+        isNumber(data.cashHalalas) && data.cashHalalas >= 0 && data.cashHalalas <= 100000000000 &&
+        isNumber(data.cardHalalas) && data.cardHalalas >= 0 && data.cardHalalas <= 100000000000 &&
+        isNumber(data.expensesHalalas) && data.expensesHalalas >= 0 && data.expensesHalalas <= 100000000000 &&
+        isNumber(data.depositHalalas) && data.depositHalalas >= 0 && data.depositHalalas <= 100000000000 &&
+        isNumber(data.totalSalesHalalas) && data.totalSalesHalalas == data.cashHalalas + data.cardHalalas &&
+        isNumber(data.netSalesHalalas) && data.netSalesHalalas == data.totalSalesHalalas - data.expensesHalalas &&
+        isNumber(data.depositDifferenceHalalas) && data.depositDifferenceHalalas == data.cashHalalas - data.depositHalalas &&
+        isNumber(data.cash) && data.cash >= 0 &&
+        isNumber(data.card) && data.card >= 0 &&
+        isNumber(data.expenses) && data.expenses >= 0 &&
+        isNumber(data.deposit) && data.deposit >= 0 &&
+        isNumber(data.totalSales) &&
+        isNumber(data.netSales) &&
+        isNumber(data.depositDifference) &&
         data.notes is string && data.notes.size() <= 1000 &&
         data.status in ['submitted', 'pending_approval', 'needs_amendment', 'approved'] &&
-        data.amendmentVersion is int && data.amendmentVersion >= 0 && data.amendmentVersion <= 500 &&
+        isNumber(data.amendmentVersion) && data.amendmentVersion >= 0 && data.amendmentVersion <= 500 &&
         data.amendmentReason is string && data.amendmentReason.size() <= 500 &&
         isValidFinancialSnapshot(data.originalValues) &&
         (!('pendingAmendment' in data) || data.pendingAmendment == null || isValidFinancialSnapshot(data.pendingAmendment)) &&
@@ -294,10 +303,10 @@ service cloud.firestore {
         data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 60 &&
         data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10 &&
         data.allowBackdatedReports is bool &&
-        data.maxBackdateDays is int && data.maxBackdateDays >= 0 && data.maxBackdateDays <= 90 &&
+        isNumber(data.maxBackdateDays) && data.maxBackdateDays >= 0 && data.maxBackdateDays <= 90 &&
         data.requireNotesOnDepositDiff is bool &&
-        data.depositDiffThresholdHalalas is int && data.depositDiffThresholdHalalas >= 0 && data.depositDiffThresholdHalalas <= 100000000 &&
-        data.defaultOperatingDays is list && data.defaultOperatingDays.size() >= 1 && data.defaultOperatingDays.size() <= 7 && data.defaultOperatingDays[0] is int &&
+        isNumber(data.depositDiffThresholdHalalas) && data.depositDiffThresholdHalalas >= 0 && data.depositDiffThresholdHalalas <= 100000000 &&
+        data.defaultOperatingDays is list && data.defaultOperatingDays.size() >= 1 && data.defaultOperatingDays.size() <= 7 && isNumber(data.defaultOperatingDays[0]) &&
         data.updatedAt is timestamp;
     }
 
@@ -409,16 +418,16 @@ service cloud.firestore {
           resource == null ||
           existing().employeeId == request.auth.uid ||
           existing().branchManagerId == request.auth.uid ||
-          (getUserProfile().role == 'branch' && existing().branchId == getUserProfile().branchId)
+          existing().branchId == getUserProfile().branchId
         ))
       );
 
-      // Secure list query: admin, own reports, assigned branch manager, or branch role scoped to their branchId
+      // Secure list query: admin, own reports, assigned branch manager, or active branch user scoped to their branchId
       allow list: if isAdmin() || (
         isVerified() && (
           existing().employeeId == request.auth.uid ||
           existing().branchManagerId == request.auth.uid ||
-          (hasActiveUserProfile() && getUserProfile().role == 'branch' && existing().branchId == getUserProfile().branchId)
+          (hasActiveUserProfile() && existing().branchId == getUserProfile().branchId)
         )
       );
 
@@ -431,12 +440,11 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().amendmentVersion == 0 &&
         incoming().status == 'submitted' &&
-        exists(/databases/$(database)/documents/branches/$(incoming().branchId)) &&
-        get(/databases/$(database)/documents/branches/$(incoming().branchId)).data.status == 'active' && (
+        isActiveBranch(incoming().branchId) && (
           isAdmin() ||
           (
-            hasActiveUserProfile() &&
             incoming().employeeId == request.auth.uid &&
+            hasActiveUserProfile() &&
             getUserProfile().branchId == incoming().branchId
           )
         );

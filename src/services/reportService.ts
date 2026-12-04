@@ -131,14 +131,31 @@ export async function submitDailyReport(
   const reportId = buildReportId(input.branch.branchId, validated.reportDate);
   const reportRef = doc(db, 'dailyReports', reportId);
 
+  const safeBranchName =
+    (input.branch.branchName || '').trim().slice(0, 120).length >= 2
+      ? (input.branch.branchName || '').trim().slice(0, 120)
+      : 'فرع ERIZQ';
+  const safeEmployeeName =
+    (actor.fullName || actor.username || '').trim().slice(0, 120).length >= 2
+      ? (actor.fullName || actor.username || '').trim().slice(0, 120)
+      : 'موظف الفرع';
+
+  const cashHalalas = Math.trunc(Math.round(validated.cashHalalas));
+  const cardHalalas = Math.trunc(Math.round(validated.cardHalalas));
+  const expensesHalalas = Math.trunc(Math.round(validated.expensesHalalas));
+  const depositHalalas = Math.trunc(Math.round(validated.depositHalalas));
+  const totalSalesHalalas = cashHalalas + cardHalalas;
+  const netSalesHalalas = totalSalesHalalas - expensesHalalas;
+  const depositDifferenceHalalas = cashHalalas - depositHalalas;
+
   const originalValues: FinancialSnapshot = {
-    cashHalalas: validated.cashHalalas,
-    cardHalalas: validated.cardHalalas,
-    expensesHalalas: validated.expensesHalalas,
-    depositHalalas: validated.depositHalalas,
-    totalSalesHalalas: validated.totalSalesHalalas,
-    netSalesHalalas: validated.netSalesHalalas,
-    depositDifferenceHalalas: validated.depositDifferenceHalalas,
+    cashHalalas,
+    cardHalalas,
+    expensesHalalas,
+    depositHalalas,
+    totalSalesHalalas,
+    netSalesHalalas,
+    depositDifferenceHalalas,
     notes: validated.notes,
   };
 
@@ -146,32 +163,31 @@ export async function submitDailyReport(
     reportId,
     reportDate: validated.reportDate,
     reportMonth: validated.reportMonth,
-    reportYear: validated.reportYear,
+    reportYear: Math.trunc(Number(validated.reportDate.slice(0, 4))),
     branchId: input.branch.branchId,
-    branchName: input.branch.branchName,
-    branchManagerId: input.branch.managerId || '',
+    branchName: safeBranchName,
+    branchManagerId: (input.branch.managerId || '').slice(0, 128),
     employeeId: actor.uid,
-    employeeName: actor.fullName,
-    cashHalalas: validated.cashHalalas,
-    cardHalalas: validated.cardHalalas,
-    expensesHalalas: validated.expensesHalalas,
-    depositHalalas: validated.depositHalalas,
-    totalSalesHalalas: validated.totalSalesHalalas,
-    netSalesHalalas: validated.netSalesHalalas,
-    depositDifferenceHalalas: validated.depositDifferenceHalalas,
-    cash: validated.cash,
-    card: validated.card,
-    expenses: validated.expenses,
-    deposit: validated.deposit,
-    totalSales: validated.totalSales,
-    netSales: validated.netSales,
-    depositDifference: validated.depositDifference,
+    employeeName: safeEmployeeName,
+    cashHalalas,
+    cardHalalas,
+    expensesHalalas,
+    depositHalalas,
+    totalSalesHalalas,
+    netSalesHalalas,
+    depositDifferenceHalalas,
+    cash: cashHalalas / 100,
+    card: cardHalalas / 100,
+    expenses: expensesHalalas / 100,
+    deposit: depositHalalas / 100,
+    totalSales: totalSalesHalalas / 100,
+    netSales: netSalesHalalas / 100,
+    depositDifference: depositDifferenceHalalas / 100,
     notes: validated.notes,
     status: 'submitted' as ReportStatus,
     amendmentVersion: 0,
     amendmentReason: '',
     originalValues,
-    pendingAmendment: null,
     createdAt: serverTimestamp(),
     submittedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
