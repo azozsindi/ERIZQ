@@ -27,7 +27,7 @@ function RoleHomeRedirect() {
     );
   }
   if (!profile) return <Navigate to="/login" replace />;
-  return <Navigate to={profile.role === 'employee' ? '/submit-report' : '/dashboard'} replace />;
+  return <Navigate to="/dashboard" replace />;
 }
 
 export default function App() {
@@ -52,7 +52,7 @@ export default function App() {
                 <Route
                   path="/dashboard"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch', 'employee']}>
                       <Dashboard />
                     </ProtectedRoute>
                   }
@@ -60,7 +60,7 @@ export default function App() {
                 <Route
                   path="/reports"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'branch']}>
+                    <ProtectedRoute allowedRoles={['admin', 'branch', 'employee']}>
                       <DailyReports />
                     </ProtectedRoute>
                   }

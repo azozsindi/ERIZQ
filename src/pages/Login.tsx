@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
+  ClipboardCheck,
+  Clock,
   Eye,
   EyeOff,
   FileSpreadsheet,
   KeyRound,
   Lock,
+  Shield,
   ShieldCheck,
+  Store,
   User,
 } from 'lucide-react';
 import { BrandLogo } from '../components/common/BrandLogo';
@@ -17,6 +21,8 @@ import { useAuth } from '../contexts/AuthContext';
 interface LoginProps {
   portal?: 'default' | 'branch';
 }
+
+type PortalMode = 'admin' | 'branch';
 
 export function Login({ portal = 'default' }: LoginProps) {
   const {
@@ -28,24 +34,29 @@ export function Login({ portal = 'default' }: LoginProps) {
   } = useAuth();
   const location = useLocation();
 
+  const [activePortal, setActivePortal] = useState<PortalMode>(portal === 'branch' ? 'branch' : 'admin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const isBranchPortal = portal === 'branch';
+  useEffect(() => {
+    setActivePortal(portal === 'branch' ? 'branch' : 'admin');
+  }, [portal]);
+
+  const isBranchPortal = activePortal === 'branch';
 
   if (!loading && profile) {
-    if (isBranchPortal) {
-      return <Navigate to={`/submit-report${location.search || ''}`} replace />;
+    if (portal === 'branch' && location.search) {
+      return <Navigate to={`/submit-report${location.search}`} replace />;
     }
     const state = location.state as { from?: { pathname?: string; search?: string } } | null;
     const fromPath = state?.from?.pathname;
     if (fromPath && fromPath !== '/login' && fromPath !== '/branch' && fromPath !== '/branch-login') {
       return <Navigate to={`${fromPath}${state?.from?.search || ''}`} replace />;
     }
-    return <Navigate to={profile.role === 'employee' ? '/submit-report' : '/dashboard'} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   const handleUsernameSubmit = async (e: React.FormEvent) => {
@@ -81,71 +92,180 @@ export function Login({ portal = 'default' }: LoginProps) {
 
   return (
     <div className="min-h-screen bg-[#F6F5F2] lg:grid lg:grid-cols-12 lg:items-stretch">
-      {/* Right Luxury Brand Panel — compact emblem on mobile, full editorial showcase on PC */}
-      <div className="relative flex flex-col justify-between bg-[#111111] px-6 py-8 text-[#EAE6DF] lg:col-span-5 lg:px-14 lg:py-14">
+      {/* Right Brand Panel — Transforms clearly between Admin Obsidian & Branch Warm Editorial */}
+      <div
+        className={`relative flex flex-col justify-between px-6 py-8 transition-colors duration-200 lg:col-span-5 lg:px-14 lg:py-14 ${
+          isBranchPortal
+            ? 'border-b border-[#DFD8CA] bg-[#EFECE4] text-[#161513] lg:border-b-0 lg:border-l'
+            : 'bg-[#111111] text-[#EAE6DF]'
+        }`}
+      >
         <div className="flex flex-col items-center text-center lg:items-start lg:text-right">
-          <div className="rounded-xl bg-black/50 px-4 py-3 ring-1 ring-[#C6B697]/20">
-            <BrandLogo className="h-24 w-auto sm:h-28 lg:h-32" />
+          <div
+            className={`rounded-xl px-4 py-3 ${
+              isBranchPortal
+                ? 'bg-[#111111] ring-1 ring-[#C6B697]/30'
+                : 'bg-black/50 ring-1 ring-[#C6B697]/20'
+            }`}
+          >
+            <BrandLogo className="h-20 w-auto sm:h-24 lg:h-28" />
           </div>
 
           <div className="mt-5 lg:mt-14">
-            <p className="text-[11px] font-medium tracking-wide text-[#C6B697] sm:text-xs">
-              الرقابة المالية المركزية للفروع · المملكة العربية السعودية
+            <p
+              className={`text-[11px] font-semibold tracking-wide sm:text-xs ${
+                isBranchPortal ? 'text-[#8F7748]' : 'text-[#C6B697]'
+              }`}
+            >
+              {isBranchPortal
+                ? 'بوابة الفروع اليومية · عماد رزق'
+                : 'الإدارة العامة والرقابة المالية · عماد رزق'}
             </p>
-            <h1 className="mt-2.5 text-xl font-bold leading-snug text-[#EAE6DF] sm:text-2xl lg:text-3xl [text-wrap:balance]">
-              نظام إدارة تقارير المبيعات اليومية
+            <h1
+              className={`mt-2.5 text-xl font-bold leading-snug sm:text-2xl lg:text-3xl [text-wrap:balance] ${
+                isBranchPortal ? 'text-[#161513]' : 'text-[#EAE6DF]'
+              }`}
+            >
+              {isBranchPortal
+                ? 'إرسال تقارير المبيعات اليومية للفرع'
+                : 'لوحة الإدارة المركزية لجميع الفروع'}
             </h1>
-            <p className="mt-3 hidden max-w-md text-sm leading-7 text-[#CFC9BE] lg:block">
-              منصة موحدة لإدخال تقارير الكاش والشبكة والمصروفات والإيداعات يومياً بتوقيت الرياض، مع منع التكرار
-              وحساب فوارق الإيداع وسجل تدقيق غير قابل للتعديل.
+            <p
+              className={`mt-3 hidden max-w-md text-sm leading-7 lg:block ${
+                isBranchPortal ? 'text-[#5A564F]' : 'text-[#CFC9BE]'
+              }`}
+            >
+              {isBranchPortal
+                ? 'واجهة مبسطة وسريعة لموظفي الفروع لإدخال الكاش والشبكة والمصروفات والإيداعات يومياً ومتابعة سجل تقارير الفرع فقط.'
+                : 'منصة تنفيذية لمتابعة أداء كافة الفروع لحظياً، ورصد التقارير المفقودة وفوارق الإيداع، وتصدير التقارير الرسمية.'}
             </p>
           </div>
         </div>
 
-        <div className="mt-10 hidden border-t border-white/10 pt-8 lg:block">
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
-              <div>
-                <p className="text-xs font-semibold text-[#EAE6DF]">عزل بيانات الفروع</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                  يوزر مستقل وآمن لكل فرع
-                </p>
+        <div
+          className={`mt-10 hidden pt-8 lg:block ${
+            isBranchPortal ? 'border-t border-[#DFD8CA]' : 'border-t border-white/10'
+          }`}
+        >
+          {isBranchPortal ? (
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+              <div className="flex items-start gap-3">
+                <ClipboardCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
+                <div>
+                  <p className="text-xs font-bold text-[#161513]">إدخال يومي مبسط</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
+                    تعبئة سريعة من الجوال أو الكمبيوتر
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
+                <div>
+                  <p className="text-xs font-bold text-[#161513]">مساحة خاصة بالفرع</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
+                    يعرض تقارير فرعك وحده بخصوصية كاملة
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
+                <div>
+                  <p className="text-xs font-bold text-[#161513]">حالة تقرير اليوم</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
+                    تأكيد فوري لحفظ التقرير بتوقيت الرياض
+                  </p>
+                </div>
               </div>
             </div>
-            <div className="flex items-start gap-3">
-              <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
-              <div>
-                <p className="text-xs font-semibold text-[#EAE6DF]">رصد التقارير المفقودة</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                  متابعة فورية لالتزام كافة الفروع
-                </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
+                <div>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">إدارة حسابات الفروع</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
+                    إنشاء فرع ويوزر مستقل لكل موقع
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
+                <div>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">رصد التقارير المفقودة</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
+                    متابعة فورية لالتزام كافة الفروع
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
+                <div>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">تصدير Excel و PDF</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
+                    تقارير مالية رسمية بالريال السعودي
+                  </p>
+                </div>
               </div>
             </div>
-            <div className="flex items-start gap-3">
-              <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
-              <div>
-                <p className="text-xs font-semibold text-[#EAE6DF]">تصدير Excel و PDF</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                  تقارير رسمية بالريال السعودي
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Left Authentication Surface — Mobile thumb-friendly & PC crisp */}
+      {/* Left Authentication Surface */}
       <div className="flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 lg:col-span-7 lg:px-16">
         <div className="w-full max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-xs sm:p-10">
+          {/* Interactive Portal Mode Switcher */}
+          <div
+            role="tablist"
+            aria-label="نوع البوابة"
+            className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F6F5F2] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isBranchPortal}
+              onClick={() => {
+                setActivePortal('admin');
+                setLocalError(null);
+                clearAuthError();
+              }}
+              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                !isBranchPortal
+                  ? 'bg-[#111111] text-[#EAE6DF]'
+                  : 'text-[#6E6A63] hover:text-[#161513]'
+              }`}
+            >
+              <Shield className={`h-3.5 w-3.5 shrink-0 ${!isBranchPortal ? 'text-[#C6B697]' : ''}`} />
+              <span>دخول الإدارة</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isBranchPortal}
+              onClick={() => {
+                setActivePortal('branch');
+                setLocalError(null);
+                clearAuthError();
+              }}
+              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                isBranchPortal
+                  ? 'bg-[#8F7748] text-white'
+                  : 'text-[#6E6A63] hover:text-[#161513]'
+              }`}
+            >
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span>بوابة الفروع</span>
+            </button>
+          </div>
+
           <div className="mb-6 sm:mb-7">
             <h2 className="text-xl font-bold text-[#161513] sm:text-2xl">
-              {isBranchPortal ? 'بوابة الفروع — عماد رزق' : 'تسجيل الدخول'}
+              {isBranchPortal ? 'دخول حساب الفرع' : 'دخول الإدارة العامة'}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[#6E6A63] sm:text-sm">
               {isBranchPortal
-                ? 'أدخل اسم المستخدم وكلمة المرور الخاصة بالفرع لإرسال تقرير المبيعات اليومي.'
-                : 'أدخل اسم المستخدم وكلمة المرور للوصول إلى لوحة التحكم وتقارير المبيعات.'}
+                ? 'أدخل اسم المستخدم وكلمة المرور الخاصة بالفرع لفتح بوابة التقارير اليومية.'
+                : 'أدخل بيانات حساب الإدارة للوصول إلى لوحة التحكم الشاملة وإدارة الفروع.'}
             </p>
           </div>
 
@@ -159,7 +279,7 @@ export function Login({ portal = 'default' }: LoginProps) {
           <form onSubmit={handleUsernameSubmit} className="space-y-4">
             <div>
               <label htmlFor="erizq-username" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                اسم المستخدم
+                {isBranchPortal ? 'اسم مستخدم الفرع' : 'اسم مستخدم الإدارة'}
               </label>
               <div className="relative">
                 <User className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
@@ -172,7 +292,7 @@ export function Login({ portal = 'default' }: LoginProps) {
                   spellCheck={false}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={isBranchPortal ? 'branch01' : 'Erizq'}
+                  placeholder={isBranchPortal ? 'er1' : 'Erizq'}
                   className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pl-4 pr-10 text-left font-mono text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
                 />
               </div>
@@ -208,16 +328,26 @@ export function Login({ portal = 'default' }: LoginProps) {
             <button
               type="submit"
               disabled={submitting || loading}
-              className="mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-3 text-sm font-semibold text-[#EAE6DF] transition-colors hover:bg-[#262421] active:scale-[0.99] disabled:opacity-60"
+              className={`mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-colors active:scale-[0.99] disabled:opacity-60 ${
+                isBranchPortal
+                  ? 'bg-[#8F7748] text-white hover:bg-[#7A643B]'
+                  : 'bg-[#111111] text-[#EAE6DF] hover:bg-[#262421]'
+              }`}
             >
-              <KeyRound className="h-4 w-4 text-[#C6B697]" />
-              <span>{submitting ? 'جاري التحقق...' : 'تسجيل الدخول'}</span>
+              <KeyRound className={`h-4 w-4 ${isBranchPortal ? 'text-white' : 'text-[#C6B697]'}`} />
+              <span>
+                {submitting
+                  ? 'جاري التحقق...'
+                  : isBranchPortal
+                    ? 'الدخول إلى بوابة الفرع'
+                    : 'الدخول إلى لوحة الإدارة'}
+              </span>
             </button>
           </form>
 
           <div className="mt-6 border-t border-[#E6E3DC] pt-5">
             <p className="text-center text-xs leading-relaxed text-[#6E6A63]">
-              يتم إنشاء حسابات الفروع وكلمات المرور من قِبل الإدارة العامة فقط.
+              يتم توجيهك تلقائياً إلى واجهة الإدارة أو بوابة الفرع حسب صلاحية حسابك المسجلة.
             </p>
           </div>
         </div>

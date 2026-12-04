@@ -25,6 +25,7 @@ import {
 import { ReportStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { BranchHome } from './BranchHome';
 import { fetchBranchesForUser } from '../services/branchService';
 import { exportReportsToExcel, printReportsAsPdf } from '../services/exportService';
 import { parseArabicError } from '../services/firestoreError';
@@ -44,6 +45,14 @@ type RangePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
 type MissingFilter = 'all' | 'missing' | 'submitted' | 'pending_approval';
 
 export function Dashboard() {
+  const { profile } = useAuth();
+  if (profile && profile.role !== 'admin') {
+    return <BranchHome />;
+  }
+  return <AdminDashboard />;
+}
+
+function AdminDashboard() {
   const { profile } = useAuth();
   const { notify } = useToast();
 
@@ -242,6 +251,39 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {/* Executive Admin Header Banner */}
+      <section className="rounded-2xl bg-[#111111] px-5 py-5 text-[#EAE6DF] sm:px-6 sm:py-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-[#C6B697]">
+              الإدارة العامة · عماد رزق
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-[#EAE6DF] sm:text-xl">
+              ملخص الأداء المالي لجميع الفروع
+            </h2>
+            <p className="mt-1 text-xs text-[#BDB7AC]">
+              متابعة فورية لإجمالي المبيعات، الكاش، الشبكة، فوارق الإيداع، ورصد الفروع غير المرسلة يومياً.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              to="/branches"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-white/10 whitespace-nowrap"
+            >
+              <Building2 className="h-4 w-4 text-[#C6B697]" />
+              <span>إدارة الفروع ({branches.length})</span>
+            </Link>
+            <Link
+              to="/reports"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#C6B697] px-3.5 py-2 text-xs font-bold text-[#111111] transition-colors hover:bg-[#D4C6AA] whitespace-nowrap"
+            >
+              <span>كافة التقارير</span>
+              <ArrowUpLeft className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Filter & Actions Bar */}
       <section className="rounded-xl border border-[#E6E3DC] bg-white p-4 sm:p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
