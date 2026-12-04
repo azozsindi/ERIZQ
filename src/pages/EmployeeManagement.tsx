@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   Power,
@@ -16,6 +18,7 @@ import { useToast } from '../contexts/ToastContext';
 import { createBranch, fetchBranchesForUser, updateBranch } from '../services/branchService';
 import {
   createEmployeeAccount,
+  CurrentPasswordRequiredError,
   deleteEmployeeAccount,
   fetchAllEmployees,
   isUsernameTaken,
@@ -47,6 +50,10 @@ export function EmployeeManagement() {
   const [editTarget, setEditTarget] = useState<UserProfile | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editCurrentPassword, setEditCurrentPassword] = useState('');
+  const [editNeedsCurrentPassword, setEditNeedsCurrentPassword] = useState(false);
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [editRole, setEditRole] = useState<UserRole>('branch');
   const [editBranchId, setEditBranchId] = useState('');
   const [editStatus, setEditStatus] = useState<AccountStatus>('active');
@@ -54,6 +61,8 @@ export function EmployeeManagement() {
   // Password reset modal
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [resetCurrentPassword, setResetCurrentPassword] = useState('');
+  const [resetNeedsCurrentPassword, setResetNeedsCurrentPassword] = useState(false);
 
   // Quick activate/deactivate confirmation
   const [statusTarget, setStatusTarget] = useState<UserProfile | null>(null);
@@ -117,6 +126,10 @@ export function EmployeeManagement() {
     setEditTarget(acc);
     setEditFullName(acc.fullName);
     setEditUsername(acc.username);
+    setEditPassword('');
+    setEditCurrentPassword('');
+    setEditNeedsCurrentPassword(false);
+    setShowEditPassword(false);
     setEditRole(acc.role);
     setEditBranchId(acc.branchId || (branches[0]?.branchId ?? ''));
     setEditStatus(acc.accountStatus);
@@ -229,6 +242,7 @@ export function EmployeeManagement() {
 
     const cleanName = editFullName.trim();
     const cleanUsername = editUsername.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const cleanPassword = editPassword.trim();
 
     if (cleanName.length < 2) {
       notify('warning', 'الاسم قصير', 'أدخل اسماً من حرفين على الأقل.');
@@ -236,6 +250,10 @@ export function EmployeeManagement() {
     }
     if (cleanUsername.length < 2) {
       notify('warning', 'اسم المستخدم غير صالح', 'يجب أن يحتوي اسم المستخدم على حرفين إنجليزيين على الأقل.');
+      return;
+    }
+    if (cleanPassword && cleanPassword.length < 6) {
+      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور الجديدة 6 أحرف على الأقل.');
       return;
     }
 
@@ -258,7 +276,7 @@ export function EmployeeManagement() {
       const nextBranchId = editRole === 'admin' ? '' : selectedBranch!.branchId;
       const nextBranchName = editRole === 'admin' ? 'الإدارة العامة' : selectedBranch!.branchName;
 
-      await updateEmployeeProfile(
+      const updated = await updateEmployeeProfile(
         editTarget,
         {
           fullName: cleanName,
@@ -267,12 +285,14 @@ export function EmployeeManagement() {
           branchId: nextBranchId,
           branchName: nextBranchName,
           accountStatus: editStatus,
+          ...(cleanPassword ? { newPassword: cleanPassword } : {}),
+          ...(editCurrentPassword.trim() ? { currentPassword: editCurrentPassword.trim() } : {}),
         },
         profile,
       );
 
-      // Sync branch manager reference if branch changed
-      if (selectedBranch && selectedBranch.managerId !== editTarget.uid) {
+      // Sync branch manager reference if branch or UID changed
+      if (selectedBranch && (selectedBranch.managerId !== updated.uid || selectedBranch.managerName !== `@${cleanUsername}`)) {
         try {
           await updateBranch(
             selectedBranch,
@@ -280,7 +300,7 @@ export function EmployeeManagement() {
               branchName: selectedBranch.branchName,
               branchCode: selectedBranch.branchCode,
               location: selectedBranch.location || 'المملكة العربية السعودية',
-              managerId: editTarget.uid,
+              managerId: updated.uid,
               managerName: `@${cleanUsername}`,
               operatingDays: selectedBranch.operatingDays?.length
                 ? selectedBranch.operatingDays
@@ -294,10 +314,22 @@ export function EmployeeManagement() {
         }
       }
 
-      notify('success', 'تم تحديث بيانات المستخدم بنجاح', `${cleanName} (@${cleanUsername})`);
+      notify(
+        'success',
+        'تم تحديث بيانات المستخدم بنجاح',
+        `${cleanName} (@${cleanUsername})${cleanPassword ? ' · تم تحديث كلمة المرور' : ''}`,
+      );
       setEditTarget(null);
+      setEditPassword('');
+      setEditCurrentPassword('');
+      setEditNeedsCurrentPassword(false);
       await loadData();
     } catch (err) {
+      if (err instanceof CurrentPasswordRequiredError) {
+        setEditNeedsCurrentPassword(true);
+        notify('info', 'تأكيد كلمة المرور الحالية', err.message);
+        return;
+      }
       notify('error', 'تعذر تحديث بيانات المستخدم', parseArabicError(err));
     } finally {
       setBusy(false);
@@ -363,11 +395,22 @@ export function EmployeeManagement() {
     }
     setBusy(true);
     try {
-      await resetEmployeePassword(resetTarget.uid, newPassword);
+      await resetEmployeePassword(
+        resetTarget,
+        newPassword,
+        resetCurrentPassword.trim() || undefined,
+      );
       notify('success', 'تم تحديث كلمة المرور بنجاح', `حساب @${resetTarget.username}`);
       setResetTarget(null);
       setNewPassword('');
+      setResetCurrentPassword('');
+      setResetNeedsCurrentPassword(false);
     } catch (err) {
+      if (err instanceof CurrentPasswordRequiredError) {
+        setResetNeedsCurrentPassword(true);
+        notify('info', 'تأكيد كلمة المرور الحالية', err.message);
+        return;
+      }
       notify('error', 'تعذر تحديث كلمة المرور', parseArabicError(err));
     } finally {
       setBusy(false);
@@ -468,6 +511,8 @@ export function EmployeeManagement() {
                       onClick={() => {
                         setResetTarget(acc);
                         setNewPassword('');
+                        setResetCurrentPassword('');
+                        setResetNeedsCurrentPassword(false);
                       }}
                       className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#161513]"
                     >
@@ -581,6 +626,8 @@ export function EmployeeManagement() {
                             onClick={() => {
                               setResetTarget(acc);
                               setNewPassword('');
+                              setResetCurrentPassword('');
+                              setResetNeedsCurrentPassword(false);
                             }}
                             title="تعيين كلمة مرور جديدة"
                             className="inline-flex items-center gap-1 rounded-md border border-[#E6E3DC] px-2.5 py-1 text-xs font-medium text-[#262421] hover:bg-[#F6F5F2] whitespace-nowrap"
@@ -656,9 +703,11 @@ export function EmployeeManagement() {
                   if (found) {
                     setBranchName(found.branchName);
                     setBranchCode(found.branchCode);
+                    setUsername(found.branchCode.toLowerCase());
                   } else {
                     setBranchName('');
                     setBranchCode('');
+                    setUsername('');
                   }
                 }}
                 className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
@@ -678,10 +727,16 @@ export function EmployeeManagement() {
                   <label className="mb-1.5 block text-xs font-semibold text-[#161513]">رمز الفرع</label>
                   <input
                     type="text"
+                    required
                     dir="ltr"
+                    minLength={2}
                     maxLength={20}
                     value={branchCode}
-                    onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      const up = e.target.value.toUpperCase();
+                      setBranchCode(up);
+                      setUsername(up.toLowerCase());
+                    }}
                     placeholder="RSM"
                     className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
                   />
@@ -704,7 +759,7 @@ export function EmployeeManagement() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                اسم المستخدم (إنجليزي بدون مسافات)
+                يوزر الدخول (نفس رمز الفرع)
               </label>
               <input
                 type="text"
@@ -714,7 +769,7 @@ export function EmployeeManagement() {
                 maxLength={60}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="th"
+                placeholder="TH"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
@@ -803,6 +858,57 @@ export function EmployeeManagement() {
                 onChange={(e) => setEditUsername(e.target.value)}
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
+            </div>
+
+            {editNeedsCurrentPassword && (
+              <div className="rounded-lg border border-[#C6B697]/60 bg-[#F6F5F2] p-3">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                  كلمة المرور الحالية للحساب (للتأكيد)
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                  <input
+                    type="password"
+                    required
+                    autoFocus
+                    dir="ltr"
+                    value={editCurrentPassword}
+                    onChange={(e) => setEditCurrentPassword(e.target.value)}
+                    placeholder="أدخل كلمة المرور الحالية"
+                    className="w-full rounded-lg border border-[#C6B697] bg-white py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                كلمة المرور الجديدة (اتركها فارغة للإبقاء على الحالية)
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <input
+                  type={showEditPassword ? 'text' : 'password'}
+                  dir="ltr"
+                  minLength={6}
+                  maxLength={128}
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  placeholder="6 أحرف على الأقل"
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowEditPassword((v) => !v)}
+                  aria-label={showEditPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                >
+                  {showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#6E6A63]">
+                عند تغيير اسم المستخدم أدخل كلمة المرور الجديدة معه ليتم تفعيل الدخول فوراً.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -902,6 +1008,27 @@ export function EmployeeManagement() {
               </span>
               ).
             </p>
+
+            {resetNeedsCurrentPassword && (
+              <div className="rounded-lg border border-[#C6B697]/60 bg-[#F6F5F2] p-3">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                  كلمة المرور الحالية للحساب (للتأكيد)
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                  <input
+                    type="password"
+                    required
+                    autoFocus
+                    dir="ltr"
+                    value={resetCurrentPassword}
+                    onChange={(e) => setResetCurrentPassword(e.target.value)}
+                    placeholder="أدخل كلمة المرور الحالية"
+                    className="w-full rounded-lg border border-[#C6B697] bg-white py-2 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور الجديدة</label>

@@ -264,7 +264,7 @@ export function Login({ portal = 'default' }: LoginProps) {
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[#6E6A63] sm:text-sm">
               {isBranchPortal
-                ? 'أدخل اسم المستخدم وكلمة المرور الخاصة بالفرع لفتح بوابة التقارير اليومية.'
+                ? 'أدخل رمز الفرع (TH أو RSM أو MOA) وكلمة المرور لفتح بوابة التقارير اليومية.'
                 : 'أدخل بيانات حساب الإدارة للوصول إلى لوحة التحكم الشاملة وإدارة الفروع.'}
             </p>
           </div>
@@ -279,7 +279,7 @@ export function Login({ portal = 'default' }: LoginProps) {
           <form onSubmit={handleUsernameSubmit} className="space-y-4">
             <div>
               <label htmlFor="erizq-username" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                {isBranchPortal ? 'اسم مستخدم الفرع' : 'اسم مستخدم الإدارة'}
+                {isBranchPortal ? 'رمز الفرع (يوزر الدخول)' : 'اسم مستخدم الإدارة'}
               </label>
               <div className="relative">
                 <User className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
@@ -292,7 +292,7 @@ export function Login({ portal = 'default' }: LoginProps) {
                   spellCheck={false}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={isBranchPortal ? 'er1' : 'Erizq'}
+                  placeholder={isBranchPortal ? 'TH / RSM / MOA' : 'Erizq'}
                   className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pl-4 pr-10 text-left font-mono text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
                 />
               </div>

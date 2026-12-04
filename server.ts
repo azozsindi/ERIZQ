@@ -394,11 +394,13 @@ async function startServer() {
           return;
         }
 
-        const { fullName, username, role, branchId, branchName, accountStatus } = req.body ?? {};
+        const { fullName, username, role, branchId, branchName, accountStatus, newPassword } = req.body ?? {};
         const cleanName = typeof fullName === 'string' ? fullName.trim().slice(0, 100) : '';
         const cleanUser = normalizeUsername(username);
         const validRole = parseRole(role);
         const validStatus = accountStatus === 'active' || accountStatus === 'inactive' ? accountStatus : null;
+        const cleanNewPass = typeof newPassword === 'string' ? newPassword.trim() : '';
+        const passwordChanged = cleanNewPass.length > 0;
 
         if (cleanName.length < 2) {
           res.status(400).json({ error: 'الاسم الكامل يجب أن يكون حرفين على الأقل.' });
@@ -406,6 +408,10 @@ async function startServer() {
         }
         if (cleanUser.length < 2) {
           res.status(400).json({ error: 'اسم المستخدم يجب أن يحتوي على حرفين إنجليزيين على الأقل.' });
+          return;
+        }
+        if (passwordChanged && (cleanNewPass.length < 6 || cleanNewPass.length > 128)) {
+          res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون بين 6 و 128 حرفاً.' });
           return;
         }
         if (!validRole) {
@@ -460,9 +466,10 @@ async function startServer() {
           displayName: cleanName,
           disabled,
           ...(usernameChanged ? { email: nextEmail, emailVerified: true } : {}),
+          ...(passwordChanged ? { password: cleanNewPass } : {}),
         });
 
-        if (disabled) {
+        if (disabled || usernameChanged || passwordChanged) {
           await adminAuth.revokeRefreshTokens(uid);
         }
 
@@ -533,6 +540,7 @@ async function startServer() {
             role: validRole,
             branchName: resolvedBranchName,
             accountStatus: validStatus,
+            ...(passwordChanged ? { passwordChanged: true } : {}),
           },
           reason:
             action === 'role_changed'
@@ -541,12 +549,14 @@ async function startServer() {
                 ? validStatus === 'active'
                   ? 'إعادة تفعيل حساب الموظف عبر Firebase Admin SDK'
                   : 'تعطيل حساب الموظف وإلغاء الجلسات عبر Firebase Admin SDK'
-                : 'تحديث بيانات الموظف والفرع عبر Firebase Admin SDK',
+                : passwordChanged || usernameChanged
+                  ? 'تحديث بيانات الدخول (اسم المستخدم / كلمة المرور) عبر Firebase Admin SDK'
+                  : 'تحديث بيانات الموظف والفرع عبر Firebase Admin SDK',
           timestamp: FieldValue.serverTimestamp(),
         });
 
         await batch.commit();
-        res.json({ ok: true });
+        res.json({ ok: true, uid });
       } catch (err) {
         if (isIamPermissionError(err)) {
           res.status(503).json({

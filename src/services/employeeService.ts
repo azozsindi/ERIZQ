@@ -1,5 +1,11 @@
 import { deleteApp, initializeApp } from 'firebase/app';
-import { createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  updatePassword,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -16,7 +22,7 @@ import {
 import { AccountStatus, UserProfile, UserRole } from '../types/erizq';
 import { ApiHttpError, apiDeleteJson, apiPatchJson, apiPostJson } from './apiClient';
 import { createAuditLog } from './auditService';
-import { db, firebaseConfig } from './firebase';
+import { auth, db, firebaseConfig } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreError';
 
 export async function fetchAllEmployees(): Promise<UserProfile[]> {
@@ -83,6 +89,61 @@ function mapFirebaseCreateError(err: unknown): Error {
   }
   if (err instanceof Error) return err;
   return new Error('تعذر إنشاء الحساب. حاول مرة أخرى.');
+}
+
+export class CurrentPasswordRequiredError extends Error {
+  readonly code = 'CURRENT_PASSWORD_REQUIRED';
+
+  constructor(message = 'أدخل كلمة المرور الحالية للحساب لتأكيد تغيير كلمة المرور.') {
+    super(message);
+    this.name = 'CurrentPasswordRequiredError';
+  }
+}
+
+async function updateOtherUserPasswordViaSecondaryAuth(
+  target: UserProfile,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const loginEmail = (target.email || `${target.username}@users.erizq.sa`).trim().toLowerCase();
+  const secondaryName = `erizq-pw-update-${Date.now()}`;
+  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    const cred = await signInWithEmailAndPassword(secondaryAuth, loginEmail, currentPassword);
+    if (cred.user.uid !== target.uid) {
+      throw new Error('تعذر التحقق من تطابق حساب المصادقة لهذا الفرع.');
+    }
+    await updatePassword(cred.user, newPassword);
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      throw new Error('كلمة المرور الحالية غير صحيحة. تأكد منها ثم أعد المحاولة.');
+    }
+    if (code === 'auth/user-not-found') {
+      throw new Error('لم يتم العثور على حساب الدخول المرتبط بهذا الفرع في Firebase Authentication.');
+    }
+    if (code === 'auth/too-many-requests') {
+      throw new Error('تم إيقاف المحاولات مؤقتاً بسبب تكرار كلمة مرور خاطئة. انتظر قليلاً ثم أعد المحاولة.');
+    }
+    if (code === 'auth/weak-password') {
+      throw new Error('كلمة المرور الجديدة ضعيفة، يجب أن تكون 6 أحرف على الأقل.');
+    }
+    if (err instanceof Error) throw err;
+    throw new Error('تعذر تحديث كلمة المرور. حاول مرة أخرى.');
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    try {
+      await deleteApp(secondaryApp);
+    } catch {
+      // ignore cleanup error
+    }
+  }
 }
 
 /**
@@ -218,36 +279,238 @@ export interface UpdateEmployeeInput {
   branchId: string;
   branchName: string;
   accountStatus: AccountStatus;
+  newPassword?: string;
+  currentPassword?: string;
+}
+
+export interface UpdateEmployeeResult {
+  uid: string;
 }
 
 export async function updateEmployeeProfile(
   target: UserProfile,
   updates: UpdateEmployeeInput,
   actor: UserProfile,
-): Promise<void> {
+): Promise<UpdateEmployeeResult> {
   const cleanUsername = updates.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
   const cleanName = updates.fullName.trim().slice(0, 100);
+  const cleanNewPassword = (updates.newPassword || '').trim();
+  const cleanCurrentPassword = (updates.currentPassword || '').trim();
   const nextBranchId = updates.role === 'admin' ? '' : updates.branchId;
   const nextBranchName = updates.role === 'admin' ? 'الإدارة العامة' : updates.branchName;
 
-  // Authoritative server-side Firebase Admin SDK endpoint (updates Firebase Auth disabled/email/displayName + Firestore)
+  if (cleanName.length < 2) {
+    throw new Error('الاسم الكامل يجب أن يكون حرفين على الأقل.');
+  }
+  if (cleanUsername.length < 2) {
+    throw new Error('اسم المستخدم يجب أن يحتوي على حرفين إنجليزيين على الأقل.');
+  }
+  if (cleanNewPassword && (cleanNewPassword.length < 6 || cleanNewPassword.length > 128)) {
+    throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
+  }
+
+  // 1) Authoritative server-side Firebase Admin SDK endpoint (updates Auth email/password/disabled + Firestore atomically)
   try {
-    await apiPatchJson<{ ok: boolean }>(`/api/admin/employees/${encodeURIComponent(target.uid)}`, {
-      fullName: cleanName,
-      username: cleanUsername,
-      role: updates.role,
-      branchId: nextBranchId,
-      branchName: nextBranchName,
-      accountStatus: updates.accountStatus,
-    });
-    return;
+    const res = await apiPatchJson<{ ok: boolean; uid?: string }>(
+      `/api/admin/employees/${encodeURIComponent(target.uid)}`,
+      {
+        fullName: cleanName,
+        username: cleanUsername,
+        role: updates.role,
+        branchId: nextBranchId,
+        branchName: nextBranchName,
+        accountStatus: updates.accountStatus,
+        ...(cleanNewPassword ? { newPassword: cleanNewPassword } : {}),
+      },
+    );
+    return { uid: res.uid || target.uid };
   } catch (err) {
     if (!shouldFallbackToClient(err)) {
       throw err;
     }
   }
 
-  // Fallback only when server IAM roles are not yet granted (cannot alter Auth email without Admin SDK)
+  // 2) Client fallback when server Admin SDK IAM is not granted
+  const usernameChanged = cleanUsername !== target.username;
+  const passwordChanged = cleanNewPassword.length > 0;
+  const isSelf = target.uid === actor.uid;
+
+  // 2A) Self password change directly via Firebase Client Auth
+  if (isSelf && passwordChanged) {
+    if (!auth.currentUser) {
+      throw new Error('يرجى تسجيل الدخول مجدداً لتحديث كلمة المرور.');
+    }
+    try {
+      await updatePassword(auth.currentUser, cleanNewPassword);
+    } catch (pwErr) {
+      const code = (pwErr as { code?: string })?.code;
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('لتغيير كلمة مرور حسابك الشخصي، سجّل الخروج ثم ادخل مجدداً وأعد المحاولة.');
+      }
+      throw mapFirebaseCreateError(pwErr);
+    }
+  }
+
+  // 2B) Branch/other user: Rotating username + password creates a fresh Firebase Auth credential,
+  // preserves the exact branchId/reports linkage, and revokes the old Firestore profile immediately.
+  if (!isSelf && usernameChanged) {
+    if (!passwordChanged) {
+      throw new Error(
+        'عند تغيير اسم المستخدم يرجى إدخال كلمة المرور الجديدة أيضاً لتفعيل بيانات الدخول الجديدة مباشرة.',
+      );
+    }
+
+    const existingUsernameSnap = await getDoc(doc(db, 'usernames', cleanUsername));
+    if (existingUsernameSnap.exists() && existingUsernameSnap.data()?.uid !== target.uid) {
+      throw new Error('اسم المستخدم الجديد مسجّل مسبقاً. اختر اسم مستخدم آخر.');
+    }
+
+    const newInternalEmail = `${cleanUsername}@users.erizq.sa`;
+    const secondaryName = `erizq-rotate-${Date.now()}`;
+    const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+    const secondaryAuth = getAuth(secondaryApp);
+
+    let newUid = '';
+    try {
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, newInternalEmail, cleanNewPassword);
+      newUid = cred.user.uid;
+    } catch (authErr) {
+      throw mapFirebaseCreateError(authErr);
+    } finally {
+      try {
+        await signOut(secondaryAuth);
+      } catch {
+        // ignore
+      }
+      try {
+        await deleteApp(secondaryApp);
+      } catch {
+        // ignore
+      }
+    }
+
+    try {
+      await setDoc(doc(db, 'users', newUid), {
+        uid: newUid,
+        fullName: cleanName,
+        username: cleanUsername,
+        email: newInternalEmail,
+        branchId: nextBranchId,
+        branchName: nextBranchName,
+        role: updates.role,
+        accountStatus: updates.accountStatus,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'usernames', cleanUsername), {
+        username: cleanUsername,
+        uid: newUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (updates.role === 'admin') {
+        await setDoc(doc(db, 'admins', newUid), {
+          uid: newUid,
+          email: newInternalEmail,
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `users/${newUid}`);
+    }
+
+    // Re-link branch manager pointers from oldUid -> newUid
+    try {
+      const managedBranches = await getDocs(
+        query(collection(db, 'branches'), where('managerId', '==', target.uid)),
+      );
+      await Promise.all(
+        managedBranches.docs.map((bDoc) =>
+          updateDoc(bDoc.ref, {
+            managerId: newUid,
+            managerName: `@${cleanUsername}`,
+            updatedAt: serverTimestamp(),
+          }),
+        ),
+      );
+      if (nextBranchId) {
+        const targetBranchRef = doc(db, 'branches', nextBranchId);
+        const targetBranchSnap = await getDoc(targetBranchRef);
+        if (targetBranchSnap.exists()) {
+          await updateDoc(targetBranchRef, {
+            managerId: newUid,
+            managerName: `@${cleanUsername}`,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    } catch {
+      // non-blocking branch manager sync
+    }
+
+    // Remove old Firestore profile & username mapping so old credentials can no longer access ERIZQ
+    try {
+      await deleteDoc(doc(db, 'users', target.uid));
+    } catch {
+      // non-blocking cleanup
+    }
+    if (target.username) {
+      try {
+        await deleteDoc(doc(db, 'usernames', target.username));
+      } catch {
+        // non-blocking cleanup
+      }
+    }
+    if (target.role === 'admin') {
+      try {
+        await deleteDoc(doc(db, 'admins', target.uid));
+      } catch {
+        // non-blocking cleanup
+      }
+    }
+
+    try {
+      await createAuditLog({
+        action: 'employee_updated',
+        actorId: actor.uid,
+        actorName: actor.fullName,
+        branchId: nextBranchId,
+        branchName: nextBranchName,
+        previousValues: {
+          fullName: target.fullName,
+          username: target.username,
+          role: target.role,
+          branchName: target.branchName,
+        },
+        newValues: {
+          fullName: cleanName,
+          username: cleanUsername,
+          role: updates.role,
+          branchName: nextBranchName,
+          passwordChanged: true,
+        },
+        reason: 'تغيير اسم المستخدم وكلمة المرور وتحديث بيانات الدخول',
+      });
+    } catch {
+      // non-blocking audit log
+    }
+
+    return { uid: newUid };
+  }
+
+  // 2C) Other user: Same username + password-only change via isolated secondary Firebase Auth
+  if (!isSelf && passwordChanged && !usernameChanged) {
+    if (!cleanCurrentPassword) {
+      throw new CurrentPasswordRequiredError(
+        `أدخل كلمة المرور الحالية لحساب (${target.username.toUpperCase()}) لتأكيد تغيير كلمة المرور.`,
+      );
+    }
+    await updateOtherUserPasswordViaSecondaryAuth(target, cleanCurrentPassword, cleanNewPassword);
+  }
+
+  // 2D) Standard profile/role/branch/status update (no Auth credential change)
   const path = `users/${target.uid}`;
   try {
     await updateDoc(doc(db, 'users', target.uid), {
@@ -266,7 +529,7 @@ export async function updateEmployeeProfile(
         email: target.email,
         createdAt: serverTimestamp(),
       });
-    } else if (updates.role !== 'admin' && target.role === 'admin' && target.uid !== actor.uid) {
+    } else if (updates.role !== 'admin' && target.role === 'admin' && !isSelf) {
       await deleteDoc(doc(db, 'admins', target.uid));
     }
   } catch (error) {
@@ -280,49 +543,86 @@ export async function updateEmployeeProfile(
         ? 'employee_status_changed'
         : 'employee_updated';
 
-  await createAuditLog({
-    action,
-    actorId: actor.uid,
-    actorName: actor.fullName,
-    branchId: nextBranchId,
-    branchName: nextBranchName,
-    previousValues: {
-      fullName: target.fullName,
-      role: target.role,
-      branchName: target.branchName,
-      accountStatus: target.accountStatus,
-    },
-    newValues: {
-      fullName: cleanName,
-      role: updates.role,
+  try {
+    await createAuditLog({
+      action,
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: nextBranchId,
       branchName: nextBranchName,
-      accountStatus: updates.accountStatus,
-    },
-    reason:
-      action === 'role_changed'
-        ? `تغيير الدور من ${target.role} إلى ${updates.role}`
-        : action === 'employee_status_changed'
-          ? updates.accountStatus === 'active'
-            ? 'إعادة تفعيل حساب الموظف'
-            : 'تعطيل حساب الموظف'
-          : 'تحديث بيانات الموظف والفرع',
-  });
+      previousValues: {
+        fullName: target.fullName,
+        role: target.role,
+        branchName: target.branchName,
+        accountStatus: target.accountStatus,
+      },
+      newValues: {
+        fullName: cleanName,
+        role: updates.role,
+        branchName: nextBranchName,
+        accountStatus: updates.accountStatus,
+        ...(passwordChanged ? { passwordChanged: true } : {}),
+      },
+      reason:
+        action === 'role_changed'
+          ? `تغيير الدور من ${target.role} إلى ${updates.role}`
+          : action === 'employee_status_changed'
+            ? updates.accountStatus === 'active'
+              ? 'إعادة تفعيل حساب الموظف'
+              : 'تعطيل حساب الموظف'
+            : 'تحديث بيانات الموظف والفرع',
+    });
+  } catch {
+    // non-blocking
+  }
+
+  return { uid: target.uid };
 }
 
-export async function resetEmployeePassword(uid: string, newPassword: string): Promise<void> {
+export async function resetEmployeePassword(
+  target: UserProfile,
+  newPassword: string,
+  currentPassword?: string,
+): Promise<void> {
+  const cleanNewPassword = newPassword.trim();
+  const cleanCurrentPassword = (currentPassword || '').trim();
+
+  if (cleanNewPassword.length < 6 || cleanNewPassword.length > 128) {
+    throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
+  }
+
   try {
     await apiPostJson<{ ok: boolean }>(
-      `/api/admin/employees/${encodeURIComponent(uid)}/reset-password`,
-      { newPassword },
+      `/api/admin/employees/${encodeURIComponent(target.uid)}/reset-password`,
+      { newPassword: cleanNewPassword },
     );
+    return;
   } catch (err) {
-    if (shouldFallbackToClient(err)) {
-      throw new Error(
-        'تغيير كلمة مرور حساب آخر يتطلب تشغيل خادم Firebase Admin SDK أو تعديلها مباشرة من Firebase Console → Authentication → Users.',
-      );
+    if (!shouldFallbackToClient(err)) {
+      throw err;
     }
-    throw err;
   }
+
+  if (auth.currentUser && target.uid === auth.currentUser.uid) {
+    try {
+      await updatePassword(auth.currentUser, cleanNewPassword);
+      return;
+    } catch (pwErr) {
+      const code = (pwErr as { code?: string })?.code;
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('لتغيير كلمة مرور حسابك الشخصي، سجّل الخروج ثم ادخل مجدداً وأعد المحاولة.');
+      }
+      throw mapFirebaseCreateError(pwErr);
+    }
+  }
+
+  if (!cleanCurrentPassword) {
+    throw new CurrentPasswordRequiredError(
+      `أدخل كلمة المرور الحالية لحساب (${target.username.toUpperCase()}) لتأكيد التغيير.`,
+    );
+  }
+
+  await updateOtherUserPasswordViaSecondaryAuth(target, cleanCurrentPassword, cleanNewPassword);
 }
 
 export async function deleteEmployeeAccount(
