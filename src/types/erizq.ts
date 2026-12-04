@@ -8,6 +8,7 @@ export type ReportStatus = 'submitted' | 'pending_approval' | 'needs_amendment' 
 export type AuditAction =
   | 'report_created'
   | 'report_amended'
+  | 'report_deleted'
   | 'amendment_requested'
   | 'amendment_approved'
   | 'amendment_rejected'
@@ -16,6 +17,7 @@ export type AuditAction =
   | 'branch_status_changed'
   | 'employee_created'
   | 'employee_updated'
+  | 'employee_deleted'
   | 'employee_status_changed'
   | 'role_changed'
   | 'settings_updated';

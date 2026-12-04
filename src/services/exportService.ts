@@ -1,3 +1,5 @@
+import { toCanvas } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 import { DailyReport } from '../types/erizq';
 import {
   formatRiyadhDateTime,
@@ -6,6 +8,9 @@ import {
   REPORT_STATUS_LABELS,
 } from '../utils/finance';
 import { apiPostBlob } from './apiClient';
+
+const FALLBACK_CDN_LOGO =
+  'https://cdn.salla.sa/cdn-cgi/image/fit=scale-down,width=400,height=400,onerror=redirect,format=auto/ydDWPq/22qSW3WyUW9SjxPMYxPERDQSpJg5LephWwcf4Lmp.png';
 
 export interface ExportContext {
   title: string;
@@ -22,7 +27,7 @@ function triggerDownload(blob: Blob, filename: string) {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function csvCell(value: string | number): string {
@@ -126,11 +131,333 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function removeExistingPrintOverlay() {
+  const existing = document.getElementById('erizq-print-overlay');
+  if (existing) existing.remove();
+  document.body.classList.remove('erizq-printing');
+}
+
+let cachedLogoDataUrl: string | null = null;
+
+async function getInlineLogoDataUrl(): Promise<string> {
+  if (cachedLogoDataUrl) return cachedLogoDataUrl;
+  const primaryUrl = `${window.location.origin}/logo.png`;
+  try {
+    const res = await fetch(primaryUrl, { cache: 'force-cache' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || primaryUrl));
+        reader.onerror = () => reject(new Error('Failed to read logo blob'));
+        reader.readAsDataURL(blob);
+      });
+      if (dataUrl.startsWith('data:image/')) {
+        cachedLogoDataUrl = dataUrl;
+        return dataUrl;
+      }
+    }
+  } catch {
+    // Fall back to direct URL if fetch fails
+  }
+  return primaryUrl;
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function renderFallbackReportCanvas(
+  ctx: ExportContext,
+  totals: {
+    cash: number;
+    card: number;
+    total: number;
+    expenses: number;
+    net: number;
+    deposit: number;
+    diff: number;
+  },
+  issuedAt: string,
+  logoSrc: string,
+): Promise<HTMLCanvasElement> {
+  const width = 2080;
+  const padding = 56;
+  const rowHeight = 46;
+  const headerBlockHeight = 200;
+  const kpiHeight = 120;
+  const tableHeaderHeight = 52;
+  const footerHeight = 90;
+  const rowsCount = Math.max(1, ctx.reports.length);
+  const height =
+    padding * 2 +
+    headerBlockHeight +
+    28 +
+    kpiHeight +
+    28 +
+    tableHeaderHeight +
+    rowsCount * rowHeight +
+    rowHeight +
+    footerHeight;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const c = canvas.getContext('2d');
+  if (!c) return canvas;
+
+  c.fillStyle = '#FFFFFF';
+  c.fillRect(0, 0, width, height);
+
+  // Branded Obsidian Header
+  let y = padding;
+  c.fillStyle = '#111111';
+  c.fillRect(padding, y, width - padding * 2, headerBlockHeight);
+  c.fillStyle = '#C6B697';
+  c.fillRect(padding, y + headerBlockHeight - 8, width - padding * 2, 8);
+
+  const logoImg = await loadHtmlImage(logoSrc);
+  const rightEdge = width - padding - 36;
+  if (logoImg) {
+    const maxLogoH = 112;
+    const ratio = logoImg.naturalWidth > 0 ? logoImg.naturalWidth / logoImg.naturalHeight : 1;
+    const drawW = Math.min(240, Math.round(maxLogoH * ratio));
+    const drawH = Math.round(drawW / ratio);
+    c.drawImage(logoImg, rightEdge - drawW, y + (headerBlockHeight - 8 - drawH) / 2, drawW, drawH);
+  }
+
+  c.direction = 'rtl';
+  c.textAlign = 'right';
+  c.fillStyle = '#EAE6DF';
+  c.font = '700 38px "IBM Plex Sans Arabic", Arial, sans-serif';
+  c.fillText('EMAD RIZQ · عماد رزق', rightEdge - (logoImg ? 260 : 0), y + 84);
+  c.fillStyle = '#C6B697';
+  c.font = '600 24px "IBM Plex Sans Arabic", Arial, sans-serif';
+  c.fillText(ctx.title, rightEdge - (logoImg ? 260 : 0), y + 132);
+
+  c.textAlign = 'left';
+  c.fillStyle = '#EAE6DF';
+  c.font = '500 22px "IBM Plex Sans Arabic", Arial, sans-serif';
+  const leftEdge = padding + 36;
+  c.fillText(`الفترة: ${ctx.dateRangeLabel}`, leftEdge, y + 66);
+  c.fillText(`الفرع: ${ctx.branchLabel}`, leftEdge, y + 106);
+  c.fillText(`الإصدار: ${issuedAt} (الرياض)`, leftEdge, y + 146);
+
+  // KPI cards
+  y += headerBlockHeight + 28;
+  const kpis = [
+    { label: 'إجمالي المبيعات', value: formatSAR(totals.total / 100), color: '#111111' },
+    { label: 'إجمالي الكاش', value: formatSAR(totals.cash / 100), color: '#161513' },
+    { label: 'إجمالي الشبكة', value: formatSAR(totals.card / 100), color: '#161513' },
+    { label: 'إجمالي المصروفات', value: formatSAR(totals.expenses / 100), color: '#B45309' },
+    { label: 'إجمالي الإيداعات', value: formatSAR(totals.deposit / 100), color: '#161513' },
+    { label: 'صافي المبيعات', value: formatSAR(totals.net / 100), color: '#15803D' },
+  ];
+  const cardGap = 16;
+  const cardW = (width - padding * 2 - cardGap * 5) / 6;
+  kpis.forEach((k, idx) => {
+    const cx = width - padding - cardW - idx * (cardW + cardGap);
+    c.fillStyle = '#F6F5F2';
+    c.fillRect(cx, y, cardW, kpiHeight);
+    c.strokeStyle = '#E6E3DC';
+    c.lineWidth = 2;
+    c.strokeRect(cx, y, cardW, kpiHeight);
+    c.textAlign = 'right';
+    c.fillStyle = '#6E6A63';
+    c.font = '500 20px "IBM Plex Sans Arabic", Arial, sans-serif';
+    c.fillText(k.label, cx + cardW - 18, y + 42);
+    c.textAlign = 'left';
+    c.fillStyle = k.color;
+    c.font = '700 24px "IBM Plex Mono", monospace';
+    c.fillText(k.value, cx + 18, y + 88);
+  });
+
+  // Table Header
+  y += kpiHeight + 28;
+  const cols = [
+    { label: 'التاريخ', w: 165, align: 'right' as const },
+    { label: 'الفرع', w: 210, align: 'right' as const },
+    { label: 'الحساب', w: 195, align: 'right' as const },
+    { label: 'الكاش', w: 165, align: 'left' as const },
+    { label: 'الشبكة', w: 165, align: 'left' as const },
+    { label: 'الإجمالي', w: 185, align: 'left' as const },
+    { label: 'المصروفات', w: 165, align: 'left' as const },
+    { label: 'الصافي', w: 185, align: 'left' as const },
+    { label: 'الإيداع', w: 165, align: 'left' as const },
+    { label: 'الفرق', w: 165, align: 'left' as const },
+    { label: 'الحالة', w: 203, align: 'right' as const },
+  ];
+
+  c.fillStyle = '#262421';
+  c.fillRect(padding, y, width - padding * 2, tableHeaderHeight);
+  let colX = width - padding;
+  cols.forEach((col) => {
+    colX -= col.w;
+    c.fillStyle = '#FFFFFF';
+    c.font = '600 21px "IBM Plex Sans Arabic", Arial, sans-serif';
+    c.textAlign = col.align;
+    const tx = col.align === 'right' ? colX + col.w - 14 : colX + 14;
+    c.fillText(col.label, tx, y + 34);
+  });
+  y += tableHeaderHeight;
+
+  // Table Rows
+  ctx.reports.forEach((r, idx) => {
+    if (idx % 2 === 1) {
+      c.fillStyle = '#FAF9F6';
+      c.fillRect(padding, y, width - padding * 2, rowHeight);
+    }
+    const vals = [
+      r.reportDate,
+      r.branchName,
+      r.employeeName,
+      formatSAR(r.cash, false),
+      formatSAR(r.card, false),
+      formatSAR(r.totalSales, false),
+      formatSAR(r.expenses, false),
+      formatSAR(r.netSales, false),
+      formatSAR(r.deposit, false),
+      formatSAR(r.depositDifference, false),
+      REPORT_STATUS_LABELS[r.status] || r.status,
+    ];
+    let rx = width - padding;
+    cols.forEach((col, ci) => {
+      rx -= col.w;
+      c.textAlign = col.align;
+      c.fillStyle =
+        ci === 7
+          ? '#15803D'
+          : ci === 6
+            ? '#B45309'
+            : ci === 9 && r.depositDifferenceHalalas !== 0
+              ? '#B91C1C'
+              : '#161513';
+      c.font =
+        ci >= 3 && ci <= 9
+          ? `${ci === 5 || ci === 7 ? '700' : '500'} 20px "IBM Plex Mono", monospace`
+          : '500 20px "IBM Plex Sans Arabic", Arial, sans-serif';
+      const tx = col.align === 'right' ? rx + col.w - 14 : rx + 14;
+      c.fillText(vals[ci].slice(0, 22), tx, y + 31);
+    });
+    c.strokeStyle = '#E6E3DC';
+    c.beginPath();
+    c.moveTo(padding, y + rowHeight);
+    c.lineTo(width - padding, y + rowHeight);
+    c.stroke();
+    y += rowHeight;
+  });
+
+  // Totals Footer Row
+  c.fillStyle = '#EFECE6';
+  c.fillRect(padding, y, width - padding * 2, rowHeight);
+  const footVals = [
+    `الإجمالي (${ctx.reports.length})`,
+    '',
+    '',
+    formatSAR(totals.cash / 100, false),
+    formatSAR(totals.card / 100, false),
+    formatSAR(totals.total / 100, false),
+    formatSAR(totals.expenses / 100, false),
+    formatSAR(totals.net / 100, false),
+    formatSAR(totals.deposit / 100, false),
+    formatSAR(totals.diff / 100, false),
+    'SAR',
+  ];
+  let fx = width - padding;
+  cols.forEach((col, ci) => {
+    fx -= col.w;
+    if (!footVals[ci]) return;
+    c.textAlign = col.align;
+    c.fillStyle = ci === 7 ? '#15803D' : ci === 9 && totals.diff !== 0 ? '#B91C1C' : '#111111';
+    c.font =
+      ci >= 3 && ci <= 9
+        ? '700 20px "IBM Plex Mono", monospace'
+        : '700 21px "IBM Plex Sans Arabic", Arial, sans-serif';
+    const tx = col.align === 'right' ? fx + col.w - 14 : fx + 14;
+    c.fillText(footVals[ci], tx, y + 31);
+  });
+
+  // Bottom Brand Line
+  y += rowHeight + 40;
+  c.fillStyle = '#6E6A63';
+  c.font = '500 19px "IBM Plex Sans Arabic", Arial, sans-serif';
+  c.textAlign = 'right';
+  c.fillText('EMAD RIZQ (عماد رزق) — نظام إدارة تقارير المبيعات اليومية', width - padding, y);
+  c.textAlign = 'left';
+  c.fillText('العملة: الريال السعودي (SAR) · المنطقة الزمنية: Asia/Riyadh', padding, y);
+
+  return canvas;
+}
+
+function saveCanvasAsPdf(canvas: HTMLCanvasElement, filename: string): void {
+  const pdf = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const marginMm = 10;
+  const contentWidthMm = 297 - marginMm * 2; // 277mm
+  const contentHeightMm = 210 - marginMm * 2; // 190mm
+  const pxPerMm = canvas.width / contentWidthMm;
+  const maxSlicePx = Math.max(1, Math.floor(contentHeightMm * pxPerMm));
+
+  let offsetY = 0;
+  let pageIdx = 0;
+
+  while (offsetY < canvas.height) {
+    const sliceHeightPx = Math.min(maxSlicePx, canvas.height - offsetY);
+    const sliceCanvas = document.createElement('canvas');
+    sliceCanvas.width = canvas.width;
+    sliceCanvas.height = sliceHeightPx;
+    const sCtx = sliceCanvas.getContext('2d');
+    if (sCtx) {
+      sCtx.fillStyle = '#ffffff';
+      sCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+      sCtx.drawImage(
+        canvas,
+        0,
+        offsetY,
+        canvas.width,
+        sliceHeightPx,
+        0,
+        0,
+        canvas.width,
+        sliceHeightPx,
+      );
+    }
+
+    const sliceImg = sliceCanvas.toDataURL('image/png');
+    const sliceHeightMm = sliceHeightPx / pxPerMm;
+
+    if (pageIdx > 0) {
+      pdf.addPage();
+    }
+    pdf.addImage(sliceImg, 'PNG', marginMm, marginMm, contentWidthMm, sliceHeightMm, undefined, 'FAST');
+
+    offsetY += sliceHeightPx;
+    pageIdx += 1;
+  }
+
+  const pdfBlob = pdf.output('blob');
+  triggerDownload(pdfBlob, filename);
+}
+
 /**
- * Generates an Arabic RTL branded printable PDF report via a sandboxed print iframe
- * (never uses window.open, preserves perfect Arabic ligatures and RTL table formatting).
+ * Renders an in-document branded print preview sheet with the official EMAD RIZQ logo
+ * and generates a crisp multi-page A4 landscape PDF file on click (works reliably inside
+ * sandboxed iframes where window.print() is blocked, as well as on desktop & mobile browsers).
  */
 export function printReportsAsPdf(ctx: ExportContext): void {
+  removeExistingPrintOverlay();
+
   const totals = ctx.reports.reduce(
     (acc, r) => ({
       cash: acc.cash + r.cashHalalas,
@@ -144,202 +471,309 @@ export function printReportsAsPdf(ctx: ExportContext): void {
     { cash: 0, card: 0, total: 0, expenses: 0, net: 0, deposit: 0, diff: 0 },
   );
 
+  const logoPrimarySrc = `${window.location.origin}/logo.png`;
+  const issuedAt = formatRiyadhDateTime(new Date());
+
   const rowsHtml = ctx.reports
     .map(
       (r) => `
-      <tr>
-        <td class="mono">${escapeHtml(r.reportDate)}</td>
-        <td>${escapeHtml(r.branchName)}</td>
-        <td>${escapeHtml(r.employeeName)}</td>
-        <td class="num">${formatSAR(r.cash, false)}</td>
-        <td class="num">${formatSAR(r.card, false)}</td>
-        <td class="num bold">${formatSAR(r.totalSales, false)}</td>
-        <td class="num">${formatSAR(r.expenses, false)}</td>
-        <td class="num bold green">${formatSAR(r.netSales, false)}</td>
-        <td class="num">${formatSAR(r.deposit, false)}</td>
-        <td class="num ${r.depositDifferenceHalalas !== 0 ? 'warn' : ''}">${formatSAR(r.depositDifference, false)}</td>
-        <td>${escapeHtml(REPORT_STATUS_LABELS[r.status] || r.status)}</td>
+      <tr style="border-bottom:1px solid #E6E3DC;">
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#161513;">${escapeHtml(r.reportDate)}</td>
+        <td style="padding:8px 6px;font-weight:600;color:#161513;">${escapeHtml(r.branchName)}</td>
+        <td style="padding:8px 6px;color:#5A564F;">${escapeHtml(r.employeeName)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.cash, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.card, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#111111;">${formatSAR(r.totalSales, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#B45309;">${formatSAR(r.expenses, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#15803D;">${formatSAR(r.netSales, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.deposit, false)}</td>
+        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:${r.depositDifferenceHalalas !== 0 ? '700' : '400'};color:${r.depositDifferenceHalalas !== 0 ? '#B91C1C' : '#6E6A63'};">${formatSAR(r.depositDifference, false)}</td>
+        <td style="padding:8px 6px;color:#161513;">${escapeHtml(REPORT_STATUS_LABELS[r.status] || r.status)}</td>
       </tr>
     `,
     )
     .join('');
 
-  const html = `<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <title>${escapeHtml(ctx.title)}</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
-    @page { size: A4 landscape; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'IBM Plex Sans Arabic', Arial, sans-serif;
-      color: #161513;
-      background: #fff;
-      margin: 0;
-      padding: 0;
-      font-size: 11px;
-    }
-    .header {
-      background: #111111;
-      color: #fff;
-      padding: 18px 22px;
-      border-bottom: 4px solid #C6B697;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-    .brand { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; }
-    .subtitle { font-size: 12px; color: #EAE6DF; margin-top: 2px; }
-    .meta { text-align: left; font-size: 10.5px; color: #EAE6DF; line-height: 1.7; }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-    .kpi {
-      border: 1px solid #E6E3DC;
-      border-radius: 8px;
-      padding: 10px 12px;
-      background: #F6F5F2;
-    }
-    .kpi-label { font-size: 10px; color: #6E6A63; margin-bottom: 4px; }
-    .kpi-val { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #111111; }
-    table { width: 100%; border-collapse: collapse; }
-    th {
-      background: #262421;
-      color: #fff;
-      font-weight: 600;
-      padding: 8px 6px;
-      text-align: right;
-      border-bottom: 2px solid #C6B697;
-      font-size: 10.5px;
-    }
-    td {
-      padding: 7px 6px;
-      border-bottom: 1px solid #E6E3DC;
-      text-align: right;
-    }
-    tr:nth-child(even) td { background: #FAF9F6; }
-    .num, .mono { font-family: 'IBM Plex Mono', monospace; direction: ltr; text-align: left; }
-    .bold { font-weight: 600; }
-    .green { color: #111111; }
-    .warn { color: #B45309; font-weight: 600; }
-    tfoot td {
-      background: #EFECE6 !important;
-      font-weight: 700;
-      color: #111111;
-      border-top: 2px solid #111111;
-      padding: 9px 6px;
-    }
-    .footer {
-      margin-top: 16px;
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      color: #6E6A63;
-      border-top: 1px solid #E6E3DC;
-      padding-top: 8px;
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div style="display:flex;align-items:center;gap:14px;">
-      <img src="${window.location.origin}/logo.png" alt="EMAD RIZQ" style="height:48px;width:auto;mix-blend-mode:screen;" />
+  const overlay = document.createElement('div');
+  overlay.id = 'erizq-print-overlay';
+  overlay.dir = 'rtl';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;background:rgba(17,17,17,0.65);backdrop-filter:blur(3px);overflow-y:auto;padding:16px;';
+
+  overlay.innerHTML = `
+    <div class="no-print" style="max-width:1040px;margin:0 auto 12px auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111111;color:#EAE6DF;padding:12px 18px;border-radius:14px;border:1px solid rgba(198,182,151,0.3);">
       <div>
-        <div class="brand">EMAD RIZQ · عماد رزق</div>
-        <div class="subtitle">${escapeHtml(ctx.title)}</div>
+        <div style="font-size:13px;font-weight:700;">معاينة الطباعة · EMAD RIZQ</div>
+        <div id="erizq-print-status" style="font-size:11px;color:#C6B697;margin-top:2px;">جاهز للتحميل كملف PDF أو الطباعة المباشرة مع الشعار</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <button id="erizq-print-now-btn" type="button" style="cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:10px;padding:8px 18px;font-family:inherit;font-size:12px;font-weight:700;">
+          طباعة / حفظ PDF
+        </button>
+        <button id="erizq-native-print-btn" type="button" style="cursor:pointer;background:rgba(255,255,255,0.08);color:#EAE6DF;border:1px solid rgba(198,182,151,0.35);border-radius:10px;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:600;">
+          طباعة مباشرة
+        </button>
+        <button id="erizq-print-close-btn" type="button" style="cursor:pointer;background:transparent;color:#EAE6DF;border:1px solid rgba(255,255,255,0.22);border-radius:10px;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:600;">
+          إغلاق
+        </button>
       </div>
     </div>
-    <div class="meta">
-      <div>الفترة: ${escapeHtml(ctx.dateRangeLabel)}</div>
-      <div>الفرع: ${escapeHtml(ctx.branchLabel)}</div>
-      <div>تاريخ الإصدار: ${escapeHtml(formatRiyadhDateTime(new Date()))} (توقيت الرياض)</div>
+
+    <div id="erizq-print-sheet" style="max-width:1040px;margin:0 auto;background:#ffffff;color:#161513;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.25);font-family:'IBM Plex Sans Arabic',Arial,sans-serif;font-size:11px;">
+      <!-- Branded Official Header with EMAD RIZQ Logo -->
+      <div style="background:#111111;color:#EAE6DF;padding:18px 22px;border-radius:12px;border-bottom:4px solid #C6B697;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="background:#111111;border:1px solid rgba(198,182,151,0.35);border-radius:10px;padding:6px 10px;display:flex;align-items:center;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+            <img
+              id="erizq-print-logo"
+              src="${logoPrimarySrc}"
+              alt="EMAD RIZQ"
+              referrerpolicy="no-referrer"
+              style="height:54px;width:auto;display:block;object-fit:contain;"
+            />
+          </div>
+          <div>
+            <div style="font-size:19px;font-weight:700;letter-spacing:0.03em;color:#EAE6DF;">EMAD RIZQ · عماد رزق</div>
+            <div style="font-size:12px;color:#C6B697;margin-top:3px;font-weight:600;">${escapeHtml(ctx.title)}</div>
+          </div>
+        </div>
+        <div style="text-align:left;font-size:11px;color:#EAE6DF;line-height:1.8;">
+          <div><strong>الفترة:</strong> ${escapeHtml(ctx.dateRangeLabel)}</div>
+          <div><strong>الفرع:</strong> ${escapeHtml(ctx.branchLabel)}</div>
+          <div><strong>تاريخ الإصدار:</strong> ${escapeHtml(issuedAt)} (الرياض)</div>
+        </div>
+      </div>
+
+      <!-- Financial KPI Summary -->
+      <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:18px;">
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي المبيعات</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#111111;">${formatSAR(totals.total / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي الكاش</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#161513;">${formatSAR(totals.cash / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي الشبكة</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#161513;">${formatSAR(totals.card / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي المصروفات</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#B45309;">${formatSAR(totals.expenses / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي الإيداعات</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#161513;">${formatSAR(totals.deposit / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">صافي المبيعات</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#15803D;">${formatSAR(totals.net / 100)}</div>
+        </div>
+      </div>
+
+      <!-- Reports Table -->
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <thead>
+            <tr style="background:#262421;color:#ffffff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">التاريخ</th>
+              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الفرع</th>
+              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحساب</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الكاش (ر.س)</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الشبكة (ر.س)</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">إجمالي المبيعات</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">المصروفات</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">صافي المبيعات</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الإيداع</th>
+              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">فرق الإيداع</th>
+              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحالة</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="11" style="text-align:center;padding:24px;color:#6E6A63;">لا توجد تقارير ضمن النطاق المحدد</td></tr>'}
+          </tbody>
+          <tfoot>
+            <tr style="background:#EFECE6;font-weight:700;color:#111111;border-top:2px solid #111111;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <td colspan="3" style="padding:10px 6px;">الإجمالي (${ctx.reports.length} تقرير)</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.cash / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.card / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.total / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.expenses / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#15803D;">${formatSAR(totals.net / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.deposit / 100, false)}</td>
+              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:${totals.diff !== 0 ? '#B91C1C' : '#111111'};">${formatSAR(totals.diff / 100, false)}</td>
+              <td style="padding:10px 6px;">SAR</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div style="margin-top:18px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:10px;color:#6E6A63;border-top:1px solid #E6E3DC;padding-top:10px;">
+        <div>EMAD RIZQ (عماد رزق) — نظام إدارة تقارير المبيعات اليومية</div>
+        <div>العملة: الريال السعودي (SAR) · المنطقة الزمنية: Asia/Riyadh</div>
+      </div>
     </div>
-  </div>
+  `;
 
-  <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-label">إجمالي المبيعات</div><div class="kpi-val">${formatSAR(totals.total / 100)}</div></div>
-    <div class="kpi"><div class="kpi-label">إجمالي الكاش</div><div class="kpi-val">${formatSAR(totals.cash / 100)}</div></div>
-    <div class="kpi"><div class="kpi-label">إجمالي الشبكة</div><div class="kpi-val">${formatSAR(totals.card / 100)}</div></div>
-    <div class="kpi"><div class="kpi-label">إجمالي المصروفات</div><div class="kpi-val">${formatSAR(totals.expenses / 100)}</div></div>
-    <div class="kpi"><div class="kpi-label">إجمالي الإيداعات</div><div class="kpi-val">${formatSAR(totals.deposit / 100)}</div></div>
-    <div class="kpi"><div class="kpi-label">صافي المبيعات</div><div class="kpi-val">${formatSAR(totals.net / 100)}</div></div>
-  </div>
+  document.body.classList.add('erizq-printing');
+  document.body.appendChild(overlay);
 
-  <table>
-    <thead>
-      <tr>
-        <th>التاريخ</th>
-        <th>الفرع</th>
-        <th>الموظف</th>
-        <th>الكاش (ر.س)</th>
-        <th>الشبكة (ر.س)</th>
-        <th>إجمالي المبيعات</th>
-        <th>المصروفات</th>
-        <th>صافي المبيعات</th>
-        <th>الإيداع</th>
-        <th>فرق الإيداع</th>
-        <th>الحالة</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml || '<tr><td colspan="11" style="text-align:center;padding:24px;">لا توجد تقارير ضمن النطاق المحدد</td></tr>'}
-    </tbody>
-    <tfoot>
-      <tr>
-        <td colspan="3">الإجمالي (${ctx.reports.length} تقرير)</td>
-        <td class="num">${formatSAR(totals.cash / 100, false)}</td>
-        <td class="num">${formatSAR(totals.card / 100, false)}</td>
-        <td class="num">${formatSAR(totals.total / 100, false)}</td>
-        <td class="num">${formatSAR(totals.expenses / 100, false)}</td>
-        <td class="num">${formatSAR(totals.net / 100, false)}</td>
-        <td class="num">${formatSAR(totals.deposit / 100, false)}</td>
-        <td class="num">${formatSAR(totals.diff / 100, false)}</td>
-        <td>SAR</td>
-      </tr>
-    </tfoot>
-  </table>
-
-  <div class="footer">
-    <div>نظام ERIZQ لإدارة تقارير المبيعات اليومية — وثيقة مالية رسمية</div>
-    <div>العملة: الريال السعودي (SAR) · المنطقة الزمنية: Asia/Riyadh</div>
-  </div>
-</body>
-</html>`;
-
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
-
-  const iframeDoc = iframe.contentWindow?.document;
-  if (!iframeDoc || !iframe.contentWindow) {
-    iframe.remove();
-    return;
+  const logoImg = overlay.querySelector<HTMLImageElement>('#erizq-print-logo');
+  if (logoImg) {
+    logoImg.onerror = () => {
+      if (logoImg.src !== FALLBACK_CDN_LOGO) {
+        logoImg.src = FALLBACK_CDN_LOGO;
+      }
+    };
   }
 
-  iframeDoc.open();
-  iframeDoc.write(html);
-  iframeDoc.close();
+  // Pre-inline the logo as data URL so PDF capture always includes the crisp logo
+  void getInlineLogoDataUrl().then((dataUrl) => {
+    if (logoImg && dataUrl.startsWith('data:image/')) {
+      logoImg.src = dataUrl;
+    }
+  });
 
-  const triggerPrint = () => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    setTimeout(() => iframe.remove(), 1500);
+  const closeOverlay = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    removeExistingPrintOverlay();
   };
 
-  if (iframe.contentWindow.document.readyState === 'complete') {
-    setTimeout(triggerPrint, 350);
-  } else {
-    iframe.onload = () => setTimeout(triggerPrint, 350);
-  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeOverlay();
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  const printNowBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-now-btn');
+  const nativePrintBtn = overlay.querySelector<HTMLButtonElement>('#erizq-native-print-btn');
+  const closeBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-close-btn');
+  const statusEl = overlay.querySelector<HTMLDivElement>('#erizq-print-status');
+  const sheetEl = overlay.querySelector<HTMLDivElement>('#erizq-print-sheet');
+
+  let generating = false;
+
+  const generateAndDownloadPdf = async (statusSuffix?: string) => {
+    if (generating || !sheetEl) return;
+    generating = true;
+    const originalLabel = printNowBtn?.textContent || 'طباعة / حفظ PDF';
+    if (printNowBtn) {
+      printNowBtn.disabled = true;
+      printNowBtn.style.opacity = '0.7';
+      printNowBtn.textContent = 'جاري تجهيز PDF...';
+    }
+    if (statusEl) {
+      statusEl.textContent = 'جاري تجهيز ملف PDF عالي الدقة مع شعار عماد رزق...';
+    }
+
+    let offscreenHost: HTMLDivElement | null = null;
+    try {
+      const logoDataUrl = await getInlineLogoDataUrl();
+      if (logoImg && logoDataUrl.startsWith('data:image/')) {
+        logoImg.src = logoDataUrl;
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      // Clone sheet at fixed landscape desktop width (1040px) so mobile exports never clip table columns
+      offscreenHost = document.createElement('div');
+      offscreenHost.dir = 'rtl';
+      offscreenHost.style.cssText =
+        'position:fixed;left:0;top:0;width:1040px;opacity:0;background:#ffffff;z-index:-1;pointer-events:none;overflow:visible;';
+      const clonedSheet = sheetEl.cloneNode(true) as HTMLDivElement;
+      clonedSheet.style.maxWidth = '1040px';
+      clonedSheet.style.width = '1040px';
+      clonedSheet.style.margin = '0';
+      clonedSheet.style.boxShadow = 'none';
+      clonedSheet.style.borderRadius = '0';
+      const clonedLogo = clonedSheet.querySelector<HTMLImageElement>('#erizq-print-logo');
+      if (clonedLogo && logoDataUrl.startsWith('data:image/')) {
+        clonedLogo.src = logoDataUrl;
+      }
+      offscreenHost.appendChild(clonedSheet);
+      document.body.appendChild(offscreenHost);
+
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      let renderedCanvas: HTMLCanvasElement;
+      try {
+        renderedCanvas = await toCanvas(clonedSheet, {
+          pixelRatio: 2,
+          backgroundColor: '#ffffff',
+          cacheBust: false,
+          skipFonts: true,
+        });
+      } catch {
+        renderedCanvas = await renderFallbackReportCanvas(ctx, totals, issuedAt, logoDataUrl);
+      }
+
+      const filename = `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`;
+      saveCanvasAsPdf(renderedCanvas, filename);
+
+      if (statusEl) {
+        statusEl.textContent =
+          statusSuffix || 'تم تحميل ملف PDF بنجاح — يمكنك فتحه وطباعته مباشرة.';
+      }
+    } catch {
+      try {
+        const logoDataUrl = await getInlineLogoDataUrl();
+        const fallbackCanvas = await renderFallbackReportCanvas(ctx, totals, issuedAt, logoDataUrl);
+        saveCanvasAsPdf(fallbackCanvas, `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`);
+        if (statusEl) {
+          statusEl.textContent = 'تم تحميل ملف PDF بنجاح — يمكنك فتحه وطباعته مباشرة.';
+        }
+      } catch {
+        if (statusEl) {
+          statusEl.textContent = 'تعذر إنشاء ملف PDF، جرب زر «طباعة مباشرة».';
+        }
+      }
+    } finally {
+      if (offscreenHost) offscreenHost.remove();
+      generating = false;
+      if (printNowBtn) {
+        printNowBtn.disabled = false;
+        printNowBtn.style.opacity = '1';
+        printNowBtn.textContent = originalLabel;
+      }
+    }
+  };
+
+  const tryNativePrintOrDownload = () => {
+    let beforePrintFired = false;
+    const onBeforePrint = () => {
+      beforePrintFired = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+
+    const start = performance.now();
+    try {
+      window.focus();
+      window.print();
+    } catch {
+      // Blocked by sandbox
+    }
+    const elapsed = performance.now() - start;
+
+    setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      // Sandboxed preview iframes silently ignore window.print() in < 25ms without firing beforeprint
+      if (!beforePrintFired && elapsed < 25) {
+        void generateAndDownloadPdf(
+          'المتصفح قيّد نافذة الطباعة داخل المعاينة — تم تحميل ملف PDF الجاهز للطباعة تلقائياً.',
+        );
+      }
+    }, 150);
+  };
+
+  printNowBtn?.addEventListener('click', () => {
+    void generateAndDownloadPdf();
+  });
+  nativePrintBtn?.addEventListener('click', tryNativePrintOrDownload);
+  closeBtn?.addEventListener('click', closeOverlay);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeOverlay();
+  });
 }

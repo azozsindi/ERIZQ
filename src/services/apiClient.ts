@@ -23,12 +23,16 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
   };
 }
 
-async function sendJsonRequest<T>(method: 'POST' | 'PATCH', url: string, body: unknown): Promise<T> {
+async function sendJsonRequest<T>(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  url: string,
+  body?: unknown,
+): Promise<T> {
   const headers = await getAuthHeaders();
   const res = await fetch(url, {
     method,
     headers,
-    body: JSON.stringify(body),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
@@ -66,6 +70,10 @@ export async function apiPostJson<T>(url: string, body: unknown): Promise<T> {
 
 export async function apiPatchJson<T>(url: string, body: unknown): Promise<T> {
   return sendJsonRequest<T>('PATCH', url, body);
+}
+
+export async function apiDeleteJson<T>(url: string): Promise<T> {
+  return sendJsonRequest<T>('DELETE', url);
 }
 
 export async function apiPostBlob(url: string, body: unknown): Promise<Blob> {

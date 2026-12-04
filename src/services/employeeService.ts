@@ -11,9 +11,10 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { AccountStatus, UserProfile, UserRole } from '../types/erizq';
-import { ApiHttpError, apiPatchJson, apiPostJson } from './apiClient';
+import { ApiHttpError, apiDeleteJson, apiPatchJson, apiPostJson } from './apiClient';
 import { createAuditLog } from './auditService';
 import { db, firebaseConfig } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -321,5 +322,85 @@ export async function resetEmployeePassword(uid: string, newPassword: string): P
       );
     }
     throw err;
+  }
+}
+
+export async function deleteEmployeeAccount(
+  target: UserProfile,
+  actor: UserProfile,
+): Promise<void> {
+  if (target.uid === actor.uid) {
+    throw new Error('لا يمكنك حذف حسابك الشخصي.');
+  }
+
+  // Try authoritative server-side deletion first (removes Auth + Firestore atomically)
+  try {
+    await apiDeleteJson<{ ok: boolean }>(`/api/admin/employees/${encodeURIComponent(target.uid)}`);
+    return;
+  } catch (err) {
+    if (!shouldFallbackToClient(err)) {
+      throw err;
+    }
+  }
+
+  // Client Firestore fallback (removes Firestore profile + username + admin marker + unlinks branch)
+  const userPath = `users/${target.uid}`;
+  try {
+    await deleteDoc(doc(db, 'users', target.uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, userPath);
+  }
+
+  if (target.username) {
+    try {
+      await deleteDoc(doc(db, 'usernames', target.username));
+    } catch {
+      // non-blocking cleanup
+    }
+  }
+
+  if (target.role === 'admin') {
+    try {
+      await deleteDoc(doc(db, 'admins', target.uid));
+    } catch {
+      // non-blocking cleanup
+    }
+  }
+
+  try {
+    const branchSnap = await getDocs(
+      query(collection(db, 'branches'), where('managerId', '==', target.uid)),
+    );
+    await Promise.all(
+      branchSnap.docs.map((d) =>
+        updateDoc(d.ref, {
+          managerId: '',
+          managerName: '',
+          updatedAt: serverTimestamp(),
+        }),
+      ),
+    );
+  } catch {
+    // non-blocking branch unlink
+  }
+
+  try {
+    await createAuditLog({
+      action: 'employee_deleted',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: target.branchId || '',
+      branchName: target.branchName || '',
+      previousValues: {
+        fullName: target.fullName,
+        username: target.username,
+        role: target.role,
+        branchName: target.branchName,
+      },
+      newValues: { deleted: true },
+      reason: 'حذف حساب مستخدم من لوحة الإدارة',
+    });
+  } catch {
+    // non-blocking audit log
   }
 }

@@ -365,6 +365,7 @@
           "enum": [
             "report_created",
             "report_amended",
+            "report_deleted",
             "amendment_requested",
             "amendment_approved",
             "amendment_rejected",
@@ -373,6 +374,7 @@
             "branch_status_changed",
             "employee_created",
             "employee_updated",
+            "employee_deleted",
             "employee_status_changed",
             "role_changed",
             "settings_updated"

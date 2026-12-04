@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
+  CheckCircle2,
   Copy,
   Edit3,
   ExternalLink,
@@ -33,6 +34,12 @@ import { fetchReportsForUser } from '../services/reportService';
 import { Branch, DailyReport, UserProfile } from '../types/erizq';
 import { formatRiyadhDateTime, formatSARFromHalalas } from '../utils/finance';
 
+const OFFICIAL_BRANCHES = [
+  { code: 'TH', name: 'التحلية سنتر', keywords: ['التحلية', 'تحلية', 'th'] },
+  { code: 'RSM', name: 'رد سي مول', keywords: ['رد سي', 'ريد سي', 'rsm', 'red sea'] },
+  { code: 'MOA', name: 'عرب مول', keywords: ['عرب مول', 'العرب مول', 'moa', 'arab'] },
+] as const;
+
 export function BranchManagement() {
   const { profile } = useAuth();
   const { notify } = useToast();
@@ -46,10 +53,12 @@ export function BranchManagement() {
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [attachAccountBranch, setAttachAccountBranch] = useState<Branch | null>(null);
   const [saving, setSaving] = useState(false);
+  const [syncingOfficial, setSyncingOfficial] = useState(false);
   const [toggleTarget, setToggleTarget] = useState<Branch | null>(null);
 
-  // Simplified one-user-per-branch fields
+  // Branch & user form fields
   const [branchName, setBranchName] = useState('');
+  const [branchCode, setBranchCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
@@ -101,8 +110,105 @@ export function BranchManagement() {
     return map;
   }, [employees]);
 
+  const missingOrUnsyncedOfficial = useMemo(() => {
+    return OFFICIAL_BRANCHES.filter(
+      (preset) =>
+        !branches.some(
+          (b) =>
+            b.branchCode.trim().toUpperCase() === preset.code &&
+            b.branchName.trim() === preset.name,
+        ),
+    );
+  }, [branches]);
+
+  const handleSyncOfficialBranches = async () => {
+    if (!profile || syncingOfficial) return;
+    setSyncingOfficial(true);
+    try {
+      let createdCount = 0;
+      let updatedCount = 0;
+      const usedIds = new Set<string>();
+
+      for (const preset of OFFICIAL_BRANCHES) {
+        const matched = branches.find((b) => {
+          if (usedIds.has(b.branchId)) return false;
+          const codeUp = b.branchCode.trim().toUpperCase();
+          const nameLow = b.branchName.trim().toLowerCase();
+          return (
+            codeUp === preset.code ||
+            preset.keywords.some((kw) => nameLow.includes(kw.toLowerCase()))
+          );
+        });
+
+        if (matched) {
+          usedIds.add(matched.branchId);
+          if (matched.branchCode.trim().toUpperCase() !== preset.code || matched.branchName.trim() !== preset.name) {
+            await updateBranch(
+              matched,
+              {
+                branchName: preset.name,
+                branchCode: preset.code,
+                location: matched.location || 'جدة — المملكة العربية السعودية',
+                managerId: matched.managerId || '',
+                managerName: matched.managerName || '',
+                operatingDays: matched.operatingDays?.length ? matched.operatingDays : [0, 1, 2, 3, 4, 5, 6],
+                status: matched.status,
+              },
+              profile,
+            );
+            const linkedUser = branchUserMap.get(matched.branchId);
+            if (linkedUser && linkedUser.branchName !== preset.name) {
+              try {
+                await updateEmployeeProfile(
+                  linkedUser,
+                  {
+                    fullName: linkedUser.fullName === matched.branchName ? preset.name : linkedUser.fullName,
+                    username: linkedUser.username,
+                    role: linkedUser.role,
+                    branchId: matched.branchId,
+                    branchName: preset.name,
+                    accountStatus: linkedUser.accountStatus,
+                  },
+                  profile,
+                );
+              } catch {
+                // non-blocking sync
+              }
+            }
+            updatedCount += 1;
+          }
+        } else {
+          await createBranch(
+            {
+              branchName: preset.name,
+              branchCode: preset.code,
+              location: 'جدة — المملكة العربية السعودية',
+              managerId: '',
+              managerName: '',
+              operatingDays: [0, 1, 2, 3, 4, 5, 6],
+            },
+            profile,
+          );
+          createdCount += 1;
+        }
+      }
+
+      notify(
+        'success',
+        'تم تجهيز الفروع الرسمية بنجاح',
+        `TH التحلية سنتر · RSM رد سي مول · MOA عرب مول (${createdCount} جديد، ${updatedCount} محدث).`,
+      );
+      await loadData();
+    } catch (err) {
+      notify('error', 'تعذر تجهيز الفروع الرسمية', parseArabicError(err));
+    } finally {
+      setSyncingOfficial(false);
+    }
+  };
+
   const openCreateModal = () => {
     setBranchName('');
+    setBranchCode('');
     setUsername('');
     setPassword('');
     setCreateOpen(true);
@@ -111,11 +217,12 @@ export function BranchManagement() {
   const openEditModal = (b: Branch) => {
     setEditingBranch(b);
     setBranchName(b.branchName);
+    setBranchCode(b.branchCode);
   };
 
   const openAttachAccountModal = (b: Branch) => {
     setAttachAccountBranch(b);
-    setUsername('');
+    setUsername(b.branchCode.toLowerCase());
     setPassword('');
   };
 
@@ -126,6 +233,8 @@ export function BranchManagement() {
     const cleanName = branchName.trim();
     const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
     const cleanPassword = password.trim();
+    const rawCode = (branchCode.trim() || cleanUsername).replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase().slice(0, 26);
+    const safeCode = rawCode.length >= 2 ? rawCode : `BR_${Date.now().toString().slice(-4)}`;
 
     if (cleanName.length < 2) {
       notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
@@ -148,12 +257,6 @@ export function BranchManagement() {
         return;
       }
 
-      const derivedCode =
-        cleanUsername.replace(/[^a-z0-9_-]/gi, '_').toUpperCase().slice(0, 26) ||
-        `BR_${Date.now().toString().slice(-5)}`;
-      const safeCode = derivedCode.length >= 2 ? derivedCode : `BR_${derivedCode}`;
-
-      // 1) Create branch
       const createdBranch = await createBranch(
         {
           branchName: cleanName,
@@ -166,7 +269,6 @@ export function BranchManagement() {
         profile,
       );
 
-      // 2) Create the single branch login user
       const createdAccount = await createEmployeeAccount(
         {
           fullName: cleanName,
@@ -179,7 +281,6 @@ export function BranchManagement() {
         profile,
       );
 
-      // 3) Link branch to its user UID
       await updateBranch(
         createdBranch,
         {
@@ -196,11 +297,12 @@ export function BranchManagement() {
 
       notify(
         'success',
-        `تم إنشاء فرع "${cleanName}" بنجاح`,
+        `تم إنشاء فرع "${cleanName}" (${safeCode}) بنجاح`,
         `يوزر الدخول: ${cleanUsername} — يمكن للفرع الدخول مباشرة من بوابة الفروع.`,
       );
       setCreateOpen(false);
       setBranchName('');
+      setBranchCode('');
       setUsername('');
       setPassword('');
       await loadData();
@@ -216,8 +318,13 @@ export function BranchManagement() {
     if (!profile || !editingBranch || saving) return;
 
     const cleanName = branchName.trim();
+    const cleanCode = branchCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     if (cleanName.length < 2) {
       notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
+      return;
+    }
+    if (cleanCode.length < 2) {
+      notify('warning', 'رمز الفرع غير صالح', 'أدخل رمزاً إنجليزياً من حرفين على الأقل مثل TH أو RSM أو MOA.');
       return;
     }
 
@@ -227,7 +334,7 @@ export function BranchManagement() {
         editingBranch,
         {
           branchName: cleanName,
-          branchCode: editingBranch.branchCode,
+          branchCode: cleanCode,
           location: editingBranch.location || 'المملكة العربية السعودية',
           managerId: editingBranch.managerId || '',
           managerName: editingBranch.managerName || '',
@@ -239,27 +346,29 @@ export function BranchManagement() {
         profile,
       );
 
-      const linkedUser = branchUserMap.get(editingBranch.branchId);
-      if (linkedUser && linkedUser.fullName !== cleanName) {
-        try {
-          await updateEmployeeProfile(
-            linkedUser,
-            {
-              fullName: cleanName,
-              username: linkedUser.username,
-              role: linkedUser.role,
-              branchId: editingBranch.branchId,
-              branchName: cleanName,
-              accountStatus: linkedUser.accountStatus,
-            },
-            profile,
-          );
-        } catch {
-          // non-blocking sync
+      const linkedUsers = employees.filter((u) => u.branchId === editingBranch.branchId);
+      for (const linkedUser of linkedUsers) {
+        if (linkedUser.branchName !== cleanName) {
+          try {
+            await updateEmployeeProfile(
+              linkedUser,
+              {
+                fullName: linkedUser.fullName === editingBranch.branchName ? cleanName : linkedUser.fullName,
+                username: linkedUser.username,
+                role: linkedUser.role,
+                branchId: editingBranch.branchId,
+                branchName: cleanName,
+                accountStatus: linkedUser.accountStatus,
+              },
+              profile,
+            );
+          } catch {
+            // non-blocking sync
+          }
         }
       }
 
-      notify('success', 'تم تحديث اسم الفرع بنجاح');
+      notify('success', 'تم تحديث بيانات الفرع بنجاح', `${cleanCode} · ${cleanName}`);
       setEditingBranch(null);
       await loadData();
     } catch (err) {
@@ -382,7 +491,7 @@ export function BranchManagement() {
     const url = `${window.location.origin}/branch?branch=${encodeURIComponent(branch.branchId)}`;
     try {
       await navigator.clipboard.writeText(url);
-      notify('success', 'تم نسخ رابط دخول الفرع', branch.branchName);
+      notify('success', 'تم نسخ رابط دخول الفرع', `${branch.branchCode} · ${branch.branchName}`);
     } catch {
       notify('info', 'رابط الفرع', url);
     }
@@ -397,7 +506,7 @@ export function BranchManagement() {
         <div>
           <h2 className="text-base font-bold text-[#161513]">الفروع وحسابات الدخول</h2>
           <p className="mt-1 text-xs text-[#6E6A63]">
-            كل فرع له اسم مستخدم وكلمة مرور خاصة به · الإجمالي: {branches.length} · نشط: {activeCount}
+            الفروع المعتمدة: TH التحلية سنتر · RSM رد سي مول · MOA عرب مول · الإجمالي: {branches.length} · نشط: {activeCount}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -420,6 +529,32 @@ export function BranchManagement() {
         </div>
       </div>
 
+      {/* Official Branches One-Click Sync Prompt when TH / RSM / MOA are missing or unsynced */}
+      {!loading && missingOrUnsyncedOfficial.length > 0 && (
+        <section className="flex flex-col gap-4 rounded-xl border border-[#C6B697]/60 bg-[#FAF7F0] p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-[#161513]">
+              تجهيز الفروع الرسمية الثلاثة (TH · RSM · MOA)
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
+              سيتم إنشاء أو تحديث رموز وأسماء الفروع تلقائياً إلى:{' '}
+              <strong className="text-[#161513]">TH التحلية سنتر</strong>،{' '}
+              <strong className="text-[#161513]">RSM رد سي مول</strong>،{' '}
+              <strong className="text-[#161513]">MOA عرب مول</strong> مع الحفاظ على الحسابات والتقارير الحالية.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={syncingOfficial}
+            onClick={() => void handleSyncOfficialBranches()}
+            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#8F7748] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] disabled:opacity-50 whitespace-nowrap"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{syncingOfficial ? 'جاري التجهيز...' : 'اعتماد وتجهيز الفروع الآن'}</span>
+          </button>
+        </section>
+      )}
+
       {/* Branches Grid */}
       {loading ? (
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
@@ -430,8 +565,7 @@ export function BranchManagement() {
           <Building2 className="mx-auto h-10 w-10 text-[#C6B697]" />
           <h3 className="mt-3 text-base font-bold text-[#161513]">لا توجد فروع مضافة حتى الآن</h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6E6A63]">
-            أضف أول فرع باختيار اسم الفرع + اسم المستخدم + كلمة المرور في خطوة واحدة فقط، وسيصبح جاهزاً فوراً لتسجيل
-            الدخول من بوابة الفروع.
+            يمكنك تجهيز الفروع الرسمية الثلاثة (TH · RSM · MOA) بضغطة واحدة أو إضافة فرع جديد مع حساب الدخول الخاص به.
           </p>
           <button
             type="button"
@@ -455,10 +589,16 @@ export function BranchManagement() {
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-bold text-[#161513]">{branch.branchName}</h3>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-[#8F7748]" dir="ltr">
+                          {branch.branchCode}
+                        </span>
+                        <span className="text-[#CFC9BE]">·</span>
+                        <h3 className="text-base font-bold text-[#161513]">{branch.branchName}</h3>
+                      </div>
                       {linkedUser ? (
-                        <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#262421]">
-                          <UserCheck className="h-3.5 w-3.5" />
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#262421]">
+                          <UserCheck className="h-3.5 w-3.5 text-[#8F7748]" />
                           <span>يوزر الدخول:</span>
                           <strong className="font-mono text-[#111111]" dir="ltr">
                             @{linkedUser.username}
@@ -468,7 +608,7 @@ export function BranchManagement() {
                         <button
                           type="button"
                           onClick={() => openAttachAccountModal(branch)}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#C6B697]/10 px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#C6B697]/20"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#C6B697]/10 px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#C6B697]/20"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                           <span>إنشاء يوزر لهذا الفرع</span>
@@ -502,7 +642,7 @@ export function BranchManagement() {
                       className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 font-medium text-[#161513] hover:bg-[#F6F5F2]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
-                      <span>تعديل الاسم</span>
+                      <span>تعديل</span>
                     </button>
                     <button
                       type="button"
@@ -546,7 +686,7 @@ export function BranchManagement() {
         </div>
       )}
 
-      {/* Create Branch + User Modal (3 simple fields only) */}
+      {/* Create Branch + User Modal */}
       {createOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
@@ -568,18 +708,32 @@ export function BranchManagement() {
               </button>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={100}
-                value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                placeholder="مثال: فرع العرب مول"
-                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-1">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">رمز الفرع</label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  maxLength={20}
+                  value={branchCode}
+                  onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                  placeholder="RSM"
+                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  placeholder="مثال: رد سي مول"
+                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>
@@ -594,7 +748,7 @@ export function BranchManagement() {
                 maxLength={60}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="branch01"
+                placeholder="rsm"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
@@ -636,7 +790,7 @@ export function BranchManagement() {
         </div>
       )}
 
-      {/* Edit Branch Name Modal */}
+      {/* Edit Branch Name & Code Modal */}
       {editingBranch && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
@@ -648,7 +802,7 @@ export function BranchManagement() {
             className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-              <h3 className="text-base font-bold text-[#161513]">تعديل اسم الفرع</h3>
+              <h3 className="text-base font-bold text-[#161513]">تعديل بيانات الفرع</h3>
               <button
                 type="button"
                 onClick={() => setEditingBranch(null)}
@@ -658,17 +812,33 @@ export function BranchManagement() {
               </button>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={100}
-                value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-1">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">رمز الفرع</label>
+                <input
+                  type="text"
+                  required
+                  dir="ltr"
+                  minLength={2}
+                  maxLength={20}
+                  value={branchCode}
+                  onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                  placeholder="TH"
+                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
@@ -704,7 +874,7 @@ export function BranchManagement() {
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
               <h3 className="text-base font-bold text-[#161513]">
-                إنشاء يوزر لفرع {attachAccountBranch.branchName}
+                إنشاء يوزر لفرع {attachAccountBranch.branchCode} · {attachAccountBranch.branchName}
               </h3>
               <button
                 type="button"
@@ -727,7 +897,7 @@ export function BranchManagement() {
                 maxLength={60}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="branch01"
+                placeholder="rsm"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>

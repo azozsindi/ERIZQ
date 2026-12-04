@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -299,47 +300,43 @@ export async function fetchReportsForUser(
       return snap.docs.map((d) => d.data() as DailyReport);
     }
 
-    if (profile.role === 'branch') {
-      if (!profile.branchId) return [];
-      // Query without orderBy to avoid requiring composite Firestore indexes
-      try {
-        const q = query(
-          collection(db, path),
-          where('branchId', '==', profile.branchId),
-          limit(maxItems),
-        );
-        const snap = await getDocs(q);
-        return sortReportsDesc(snap.docs.map((d) => d.data() as DailyReport));
-      } catch {
-        // Fallback to direct ownership/manager filters that never depend on rules get()
-        const [mgrSnap, empSnap] = await Promise.all([
-          getDocs(query(collection(db, path), where('branchManagerId', '==', profile.uid), limit(maxItems))).catch(
-            () => null,
-          ),
-          getDocs(query(collection(db, path), where('employeeId', '==', profile.uid), limit(maxItems))).catch(
-            () => null,
-          ),
-        ]);
-        const merged = new Map<string, DailyReport>();
-        mgrSnap?.docs.forEach((d) => {
-          const item = d.data() as DailyReport;
-          merged.set(item.reportId, item);
-        });
-        empSnap?.docs.forEach((d) => {
-          const item = d.data() as DailyReport;
-          merged.set(item.reportId, item);
-        });
-        return sortReportsDesc(Array.from(merged.values()));
+    if (profile.role === 'branch' || profile.role === 'employee') {
+      if (profile.branchId) {
+        // Query without orderBy to avoid requiring composite Firestore indexes
+        try {
+          const q = query(
+            collection(db, path),
+            where('branchId', '==', profile.branchId),
+            limit(maxItems),
+          );
+          const snap = await getDocs(q);
+          return sortReportsDesc(snap.docs.map((d) => d.data() as DailyReport));
+        } catch {
+          // Fallback to direct ownership/manager filters that never depend on rules get()
+        }
       }
+
+      const [mgrSnap, empSnap] = await Promise.all([
+        getDocs(query(collection(db, path), where('branchManagerId', '==', profile.uid), limit(maxItems))).catch(
+          () => null,
+        ),
+        getDocs(query(collection(db, path), where('employeeId', '==', profile.uid), limit(maxItems))).catch(
+          () => null,
+        ),
+      ]);
+      const merged = new Map<string, DailyReport>();
+      mgrSnap?.docs.forEach((d) => {
+        const item = d.data() as DailyReport;
+        merged.set(item.reportId, item);
+      });
+      empSnap?.docs.forEach((d) => {
+        const item = d.data() as DailyReport;
+        merged.set(item.reportId, item);
+      });
+      return sortReportsDesc(Array.from(merged.values()));
     }
 
-    const q = query(
-      collection(db, path),
-      where('employeeId', '==', profile.uid),
-      limit(maxItems),
-    );
-    const snap = await getDocs(q);
-    return sortReportsDesc(snap.docs.map((d) => d.data() as DailyReport));
+    return [];
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -453,6 +450,123 @@ export async function adminAmendReport(
     },
     reason: input.reason.trim(),
   });
+}
+
+export async function branchEditReport(
+  report: DailyReport,
+  input: AmendReportInput,
+  actor: UserProfile,
+): Promise<void> {
+  const reasonText = input.reason.trim() || 'تعديل بيانات التقرير اليومي من قِبل الفرع';
+
+  let validated: ServerValidationResponse;
+  try {
+    validated = await apiPostJson<ServerValidationResponse>('/api/reports/validate', {
+      reportDate: report.reportDate,
+      cash: input.cash,
+      card: input.card,
+      expenses: input.expenses,
+      deposit: input.deposit,
+      notes: input.notes,
+    });
+  } catch (err) {
+    if (isExplicitValidationRejection(err)) {
+      throw err;
+    }
+    validated = validateLocally(
+      report.reportDate,
+      input.cash,
+      input.card,
+      input.expenses,
+      input.deposit,
+      input.notes,
+    );
+  }
+
+  const cashHalalas = Math.trunc(Math.round(validated.cashHalalas));
+  const cardHalalas = Math.trunc(Math.round(validated.cardHalalas));
+  const expensesHalalas = Math.trunc(Math.round(validated.expensesHalalas));
+  const depositHalalas = Math.trunc(Math.round(validated.depositHalalas));
+  const totalSalesHalalas = cashHalalas + cardHalalas;
+  const netSalesHalalas = totalSalesHalalas - expensesHalalas;
+  const depositDifferenceHalalas = cashHalalas - depositHalalas;
+
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await updateDoc(doc(db, 'dailyReports', report.reportId), {
+      cashHalalas,
+      cardHalalas,
+      expensesHalalas,
+      depositHalalas,
+      totalSalesHalalas,
+      netSalesHalalas,
+      depositDifferenceHalalas,
+      cash: cashHalalas / 100,
+      card: cardHalalas / 100,
+      expenses: expensesHalalas / 100,
+      deposit: depositHalalas / 100,
+      totalSales: totalSalesHalalas / 100,
+      netSales: netSalesHalalas / 100,
+      depositDifference: depositDifferenceHalalas / 100,
+      notes: validated.notes,
+      status: 'submitted' as ReportStatus,
+      amendmentVersion: report.amendmentVersion + 1,
+      amendmentReason: reasonText.slice(0, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  try {
+    await createAuditLog({
+      action: 'report_amended',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: report.branchId,
+      branchName: report.branchName,
+      reportId: report.reportId,
+      previousValues: {
+        cash: report.cash,
+        card: report.card,
+        expenses: report.expenses,
+        deposit: report.deposit,
+        totalSales: report.totalSales,
+        netSales: report.netSales,
+        depositDifference: report.depositDifference,
+        notes: report.notes,
+      },
+      newValues: {
+        cash: cashHalalas / 100,
+        card: cardHalalas / 100,
+        expenses: expensesHalalas / 100,
+        deposit: depositHalalas / 100,
+        totalSales: totalSalesHalalas / 100,
+        netSales: netSalesHalalas / 100,
+        depositDifference: depositDifferenceHalalas / 100,
+        notes: validated.notes,
+      },
+      reason: reasonText,
+    });
+  } catch {
+    // non-blocking audit log
+  }
+
+  try {
+    const notifId = generateRecordId('ntf');
+    await setDoc(doc(db, 'notifications', notifId), {
+      notificationId: notifId,
+      recipientId: 'admins',
+      title: `تعديل تقرير يومي — ${report.branchName}`,
+      message: `قام ${actor.fullName} بتعديل تقرير ${report.reportDate}: ${reasonText.slice(0, 120)}`,
+      type: 'amendment',
+      read: false,
+      link: `/reports/${report.reportId}`,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // non-blocking notification
+  }
 }
 
 export async function requestReportAmendment(
@@ -662,4 +776,43 @@ export async function approveSubmittedReport(
     newValues: { status: 'approved' },
     reason: 'اعتماد التقرير اليومي بعد المراجعة المالية',
   });
+}
+
+export async function deleteDailyReport(
+  report: DailyReport,
+  actor: UserProfile,
+): Promise<void> {
+  const path = `dailyReports/${report.reportId}`;
+  try {
+    await deleteDoc(doc(db, 'dailyReports', report.reportId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+
+  try {
+    await createAuditLog({
+      action: 'report_deleted',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: report.branchId,
+      branchName: report.branchName,
+      reportId: report.reportId,
+      previousValues: {
+        reportDate: report.reportDate,
+        cash: report.cash,
+        card: report.card,
+        expenses: report.expenses,
+        deposit: report.deposit,
+        totalSales: report.totalSales,
+        netSales: report.netSales,
+        depositDifference: report.depositDifference,
+        notes: report.notes,
+        status: report.status,
+      },
+      newValues: { deleted: true },
+      reason: 'حذف تقرير يومي من لوحة الإدارة',
+    });
+  } catch (auditErr) {
+    console.warn('Non-blocking audit log error after report deletion:', auditErr);
+  }
 }

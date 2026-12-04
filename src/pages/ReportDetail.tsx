@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -7,8 +7,10 @@ import {
   Edit3,
   History,
   Printer,
+  Trash2,
   XCircle,
 } from 'lucide-react';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ReportStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -19,6 +21,8 @@ import {
   adminAmendReport,
   approvePendingAmendment,
   approveSubmittedReport,
+  branchEditReport,
+  deleteDailyReport,
   fetchReportById,
   rejectPendingAmendment,
   requestReportAmendment,
@@ -35,6 +39,8 @@ import {
 
 export function ReportDetail() {
   const { reportId } = useParams<{ reportId: string }>();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { profile } = useAuth();
   const { notify } = useToast();
 
@@ -42,9 +48,10 @@ export function ReportDetail() {
   const [history, setHistory] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   // Amendment editor state
-  const [editOpen, setEditOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(searchParams.get('edit') === '1');
   const [cashStr, setCashStr] = useState('');
   const [cardStr, setCardStr] = useState('');
   const [expStr, setExpStr] = useState('');
@@ -117,12 +124,16 @@ export function ReportDetail() {
   }
 
   const isAdmin = profile?.role === 'admin';
-  const isBranchRole = profile?.role === 'branch';
+  const isBranchUser = profile?.role === 'branch' || profile?.role === 'employee';
+  const canBranchDirectEdit =
+    isBranchUser && (report.status === 'submitted' || report.status === 'needs_amendment');
+  const canBranchRequestAmend = isBranchUser && report.status === 'approved';
+  const canOpenEditor = isAdmin || canBranchDirectEdit || canBranchRequestAmend;
 
   const handleAmendSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || busy) return;
-    if (!reasonStr.trim()) {
+    if ((isAdmin || canBranchRequestAmend) && !reasonStr.trim()) {
       notify('warning', 'سبب التعديل مطلوب', 'يرجى كتابة سبب واضح للتعديل ليتم حفظه في سجل التدقيق.');
       return;
     }
@@ -145,7 +156,21 @@ export function ReportDetail() {
           profile,
         );
         notify('success', 'تم تعديل واعتماد التقرير بنجاح', 'تم حفظ القيم الأصلية وتوثيق التعديل في سجل التدقيق.');
-      } else if (isBranchRole) {
+      } else if (canBranchDirectEdit) {
+        await branchEditReport(
+          report,
+          {
+            cash,
+            card,
+            expenses,
+            deposit,
+            notes: notesStr,
+            reason: reasonStr.trim() || 'تعديل بيانات التقرير اليومي من قِبل الفرع',
+          },
+          profile,
+        );
+        notify('success', 'تم تعديل التقرير وحفظه بنجاح', 'تم تحديث القيم المالية والاحتفاظ بالقيم الأصلية للمراجعة.');
+      } else if (canBranchRequestAmend) {
         await requestReportAmendment(
           report,
           { cash, card, expenses, deposit, notes: notesStr, reason: reasonStr },
@@ -206,6 +231,25 @@ export function ReportDetail() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!profile || busy) return;
+    setBusy(true);
+    try {
+      await deleteDailyReport(report, profile);
+      notify(
+        'success',
+        'تم حذف التقرير بنجاح',
+        `تم حذف تقرير ${report.branchName} بتاريخ ${report.reportDate} وتوثيق العملية في سجل التدقيق.`,
+      );
+      setDeleteOpen(false);
+      navigate('/reports', { replace: true });
+    } catch (err) {
+      notify('error', 'تعذر حذف التقرير', parseArabicError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Bar */}
@@ -258,14 +302,34 @@ export function ReportDetail() {
             </button>
           )}
 
-          {(isAdmin || (isBranchRole && report.status !== 'pending_approval')) && (
+          {canOpenEditor && (
             <button
               type="button"
               onClick={() => setEditOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#262421]"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors ${
+                canBranchDirectEdit ? 'bg-[#8F7748] hover:bg-[#7A643B]' : 'bg-[#111111] hover:bg-[#262421]'
+              }`}
             >
               <Edit3 className="h-3.5 w-3.5" />
-              <span>{isAdmin ? 'تعديل معتمد للتقرير' : 'طلب تعديل التقرير'}</span>
+              <span>
+                {isAdmin
+                  ? 'تعديل معتمد للتقرير'
+                  : canBranchDirectEdit
+                    ? 'تعديل التقرير'
+                    : 'طلب تعديل التقرير'}
+              </span>
+            </button>
+          )}
+
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setDeleteOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C]/35 bg-white px-3.5 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/5 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>حذف التقرير</span>
             </button>
           )}
         </div>
@@ -358,14 +422,18 @@ export function ReportDetail() {
       )}
 
       {/* Amendment Form Drawer/Panel */}
-      {editOpen && (
-        <form onSubmit={handleAmendSubmit} className="space-y-5 rounded-xl border border-[#111111]/30 bg-white p-6">
+      {editOpen && canOpenEditor && (
+        <form onSubmit={handleAmendSubmit} className="space-y-5 rounded-xl border border-[#8F7748]/40 bg-white p-6">
           <div>
             <h3 className="text-sm font-bold text-[#111111]">
-              {isAdmin ? 'نموذج التعديل الإداري المعتمد' : 'رفع طلب تعديل تقرير إلى مدير النظام'}
+              {isAdmin
+                ? 'نموذج التعديل الإداري المعتمد'
+                : canBranchDirectEdit
+                  ? 'تعديل بيانات التقرير اليومي'
+                  : 'رفع طلب تعديل تقرير معتمد إلى الإدارة'}
             </h3>
             <p className="mt-0.5 text-xs text-[#6E6A63]">
-              يتم الاحتفاظ بالقيم الأصلية للتقرير بشكل دائم وتوثيق كافة الفروقات في سجل التدقيق.
+              يتم الاحتفاظ بالقيم الأصلية للتقرير بشكل دائم وتوثيق كافة التعديلات في سجل التدقيق.
             </p>
           </div>
 
@@ -415,14 +483,16 @@ export function ReportDetail() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">سبب التعديل (إلزامي)</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {canBranchDirectEdit ? 'سبب التعديل (اختياري)' : 'سبب التعديل (إلزامي)'}
+              </label>
               <input
                 type="text"
-                required
+                required={!canBranchDirectEdit}
                 maxLength={500}
                 value={reasonStr}
                 onChange={(e) => setReasonStr(e.target.value)}
-                placeholder="مثال: تصحيح إيصال إيداع بنكي بعد المطابقة..."
+                placeholder="مثال: تصحيح مبلغ الشبكة أو الإيداع البنكي..."
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
@@ -449,9 +519,17 @@ export function ReportDetail() {
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
+              className={`rounded-lg px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 ${
+                canBranchDirectEdit ? 'bg-[#8F7748] hover:bg-[#7A643B]' : 'bg-[#111111] hover:bg-[#262421]'
+              }`}
             >
-              {busy ? 'جاري الحفظ...' : isAdmin ? 'حفظ واعتماد التعديل' : 'إرسال طلب التعديل'}
+              {busy
+                ? 'جاري الحفظ...'
+                : isAdmin
+                  ? 'حفظ واعتماد التعديل'
+                  : canBranchDirectEdit
+                    ? 'حفظ التعديل'
+                    : 'إرسال طلب التعديل'}
             </button>
           </div>
         </form>
@@ -572,6 +650,19 @@ export function ReportDetail() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        variant="danger"
+        title="تأكيد حذف التقرير اليومي"
+        description={`هل أنت متأكد من حذف تقرير فرع "${report.branchName}" بتاريخ ${report.reportDate} بإجمالي مبيعات ${formatSARFromHalalas(report.totalSalesHalalas)}؟ لا يمكن التراجع عن هذا الإجراء بعد الحذف، وسيتم توثيقه في سجل التدقيق.`}
+        confirmLabel="حذف التقرير نهائياً"
+        loading={busy}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!busy) setDeleteOpen(false);
+        }}
+      />
     </div>
   );
 }

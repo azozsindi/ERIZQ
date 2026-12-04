@@ -616,6 +616,104 @@ async function startServer() {
     },
   );
 
+  // Server-side Admin SDK: Delete employee account (Auth + users + usernames + admins + unlink branch)
+  app.delete(
+    '/api/admin/employees/:uid',
+    rateLimiter(20, 60_000),
+    requireFirebaseAuth,
+    requireFirebaseAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const uid = String(req.params.uid || '').trim();
+        if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
+          res.status(400).json({ error: 'معرّف المستخدم غير صالح.' });
+          return;
+        }
+        if (uid === req.firebaseUser!.uid) {
+          res.status(400).json({ error: 'لا يمكنك حذف حسابك الشخصي.' });
+          return;
+        }
+
+        const userRef = adminDb.doc(`users/${uid}`);
+        const userSnap = await userRef.get();
+        if (!userSnap.exists) {
+          res.status(404).json({ error: 'حساب المستخدم غير موجود.' });
+          return;
+        }
+
+        const current = userSnap.data() as {
+          fullName?: string;
+          username?: string;
+          role?: AllowedRole;
+          branchId?: string;
+          branchName?: string;
+        };
+
+        try {
+          await adminAuth.deleteUser(uid);
+        } catch (authErr) {
+          const code = (authErr as { code?: string })?.code;
+          if (code !== 'auth/user-not-found') {
+            throw authErr;
+          }
+        }
+
+        const batch = adminDb.batch();
+        batch.delete(userRef);
+        if (current.username) {
+          batch.delete(adminDb.doc(`usernames/${current.username}`));
+        }
+        if (current.role === 'admin') {
+          batch.delete(adminDb.doc(`admins/${uid}`));
+        }
+
+        const managedBranches = await adminDb
+          .collection('branches')
+          .where('managerId', '==', uid)
+          .get();
+        managedBranches.docs.forEach((docSnap) => {
+          batch.update(docSnap.ref, {
+            managerId: '',
+            managerName: '',
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        });
+
+        const auditId = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        batch.set(adminDb.doc(`auditLogs/${auditId}`), {
+          auditId,
+          action: 'employee_deleted',
+          actorId: req.firebaseUser!.uid,
+          actorName: (req.firebaseUser!.name || req.firebaseUser!.email || 'المدير').slice(0, 120),
+          branchId: current.branchId || '',
+          branchName: current.branchName || '',
+          reportId: '',
+          previousValues: {
+            fullName: current.fullName || '',
+            username: current.username || '',
+            role: current.role || '',
+            branchName: current.branchName || '',
+          },
+          newValues: { deleted: true },
+          reason: 'حذف حساب مستخدم عبر لوحة الإدارة',
+          timestamp: FieldValue.serverTimestamp(),
+        });
+
+        await batch.commit();
+        res.json({ ok: true });
+      } catch (err) {
+        if (isIamPermissionError(err)) {
+          res.status(503).json({
+            code: 'ADMIN_IAM_REQUIRED',
+            error: 'حذف حسابات المستخدمين عبر الخادم يتطلب صلاحيات IAM على erizq-9de0c.',
+          });
+          return;
+        }
+        res.status(400).json({ error: err instanceof Error ? err.message : 'تعذر حذف المستخدم.' });
+      }
+    },
+  );
+
   // Branded ExcelJS Export (.xlsx)
   app.post('/api/exports/excel', rateLimiter(30, 60_000), requireFirebaseAuth, async (req, res) => {
     try {

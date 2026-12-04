@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
+  Edit3,
   KeyRound,
   Lock,
   Power,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -14,13 +16,14 @@ import { useToast } from '../contexts/ToastContext';
 import { createBranch, fetchBranchesForUser, updateBranch } from '../services/branchService';
 import {
   createEmployeeAccount,
+  deleteEmployeeAccount,
   fetchAllEmployees,
   isUsernameTaken,
   resetEmployeePassword,
   updateEmployeeProfile,
 } from '../services/employeeService';
 import { parseArabicError } from '../services/firestoreError';
-import { AccountStatus, Branch, UserProfile } from '../types/erizq';
+import { AccountStatus, Branch, UserProfile, UserRole } from '../types/erizq';
 import { formatRiyadhDateTime } from '../utils/finance';
 
 export function EmployeeManagement() {
@@ -32,11 +35,21 @@ export function EmployeeManagement() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  // Create branch + user modal (Branch Name + Username + Password only)
+  // Create branch user modal (choose existing branch or enter new branch)
   const [createOpen, setCreateOpen] = useState(false);
+  const [selectedCreateBranchId, setSelectedCreateBranchId] = useState<string>('__new__');
   const [branchName, setBranchName] = useState('');
+  const [branchCode, setBranchCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+
+  // Edit user modal
+  const [editTarget, setEditTarget] = useState<UserProfile | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('branch');
+  const [editBranchId, setEditBranchId] = useState('');
+  const [editStatus, setEditStatus] = useState<AccountStatus>('active');
 
   // Password reset modal
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null);
@@ -44,6 +57,9 @@ export function EmployeeManagement() {
 
   // Quick activate/deactivate confirmation
   const [statusTarget, setStatusTarget] = useState<UserProfile | null>(null);
+
+  // Permanent delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
 
   const loadData = async () => {
     if (!profile) return;
@@ -56,7 +72,7 @@ export function EmployeeManagement() {
       setAccounts(empList);
       setBranches(brList);
     } catch (err) {
-      notify('error', 'تعذر تحميل حسابات الفروع', parseArabicError(err));
+      notify('error', 'تعذر تحميل حسابات المستخدمين', parseArabicError(err));
     } finally {
       setLoading(false);
     }
@@ -67,18 +83,52 @@ export function EmployeeManagement() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
+  const branchById = useMemo(() => {
+    const map = new Map<string, Branch>();
+    branches.forEach((b) => map.set(b.branchId, b));
+    return map;
+  }, [branches]);
+
+  const openCreateModal = () => {
+    const unassignedBranch = branches.find(
+      (b) => !accounts.some((a) => a.branchId === b.branchId && a.role !== 'admin'),
+    );
+    if (unassignedBranch) {
+      setSelectedCreateBranchId(unassignedBranch.branchId);
+      setBranchName(unassignedBranch.branchName);
+      setBranchCode(unassignedBranch.branchCode);
+      setUsername(unassignedBranch.branchCode.toLowerCase());
+    } else if (branches.length > 0) {
+      setSelectedCreateBranchId(branches[0].branchId);
+      setBranchName(branches[0].branchName);
+      setBranchCode(branches[0].branchCode);
+      setUsername('');
+    } else {
+      setSelectedCreateBranchId('__new__');
+      setBranchName('');
+      setBranchCode('');
+      setUsername('');
+    }
+    setPassword('');
+    setCreateOpen(true);
+  };
+
+  const openEditModal = (acc: UserProfile) => {
+    setEditTarget(acc);
+    setEditFullName(acc.fullName);
+    setEditUsername(acc.username);
+    setEditRole(acc.role);
+    setEditBranchId(acc.branchId || (branches[0]?.branchId ?? ''));
+    setEditStatus(acc.accountStatus);
+  };
+
   const handleCreateBranchUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || busy) return;
 
-    const cleanName = branchName.trim();
     const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
     const cleanPassword = password.trim();
 
-    if (cleanName.length < 2) {
-      notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
-      return;
-    }
     if (cleanUsername.length < 2) {
       notify('warning', 'اسم المستخدم غير صالح', 'اكتب اسم مستخدم بالإنجليزي بدون مسافات (حرفين على الأقل).');
       return;
@@ -88,27 +138,32 @@ export function EmployeeManagement() {
       return;
     }
 
+    let targetBranch =
+      selectedCreateBranchId !== '__new__' ? branchById.get(selectedCreateBranchId) : undefined;
+
+    if (!targetBranch) {
+      const cleanName = branchName.trim();
+      if (cleanName.length < 2) {
+        notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const taken = await isUsernameTaken(cleanUsername);
       if (taken) {
-        notify('error', 'اسم المستخدم مستخدم مسبقاً', 'اختر اسم مستخدم آخر لهذا الفرع.');
+        notify('error', 'اسم المستخدم مستخدم مسبقاً', 'اختر اسم مستخدم آخر لهذا الحساب.');
         return;
       }
 
-      // Reuse existing branch with same exact name if it has no linked user, otherwise create a new branch
-      const existingBranch = branches.find(
-        (b) =>
-          b.branchName.trim() === cleanName &&
-          !accounts.some((a) => a.branchId === b.branchId && a.role !== 'admin'),
-      );
-
-      let targetBranch = existingBranch;
       if (!targetBranch) {
-        const derivedCode =
-          cleanUsername.replace(/[^a-z0-9_-]/gi, '_').toUpperCase().slice(0, 26) ||
-          `BR_${Date.now().toString().slice(-5)}`;
-        const safeCode = derivedCode.length >= 2 ? derivedCode : `BR_${derivedCode}`;
+        const cleanName = branchName.trim();
+        const rawCode = (branchCode.trim() || cleanUsername)
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .toUpperCase()
+          .slice(0, 26);
+        const safeCode = rawCode.length >= 2 ? rawCode : `BR_${Date.now().toString().slice(-4)}`;
         targetBranch = await createBranch(
           {
             branchName: cleanName,
@@ -150,14 +205,119 @@ export function EmployeeManagement() {
         profile,
       );
 
-      notify('success', `تم إنشاء حساب فرع "${targetBranch.branchName}" بنجاح`, `اسم المستخدم: ${cleanUsername}`);
+      notify(
+        'success',
+        `تم إنشاء حساب فرع "${targetBranch.branchName}" بنجاح`,
+        `اسم المستخدم: ${cleanUsername}`,
+      );
       setCreateOpen(false);
       setBranchName('');
+      setBranchCode('');
       setUsername('');
       setPassword('');
       await loadData();
     } catch (err) {
       notify('error', 'تعذر إنشاء حساب الفرع', parseArabicError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !editTarget || busy) return;
+
+    const cleanName = editFullName.trim();
+    const cleanUsername = editUsername.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+
+    if (cleanName.length < 2) {
+      notify('warning', 'الاسم قصير', 'أدخل اسماً من حرفين على الأقل.');
+      return;
+    }
+    if (cleanUsername.length < 2) {
+      notify('warning', 'اسم المستخدم غير صالح', 'يجب أن يحتوي اسم المستخدم على حرفين إنجليزيين على الأقل.');
+      return;
+    }
+
+    const selectedBranch = editRole === 'admin' ? undefined : branchById.get(editBranchId);
+    if (editRole !== 'admin' && !selectedBranch) {
+      notify('warning', 'اختر الفرع', 'يرجى تحديد الفرع المرتبط بهذا المستخدم.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (cleanUsername !== editTarget.username) {
+        const taken = await isUsernameTaken(cleanUsername);
+        if (taken) {
+          notify('error', 'اسم المستخدم مستخدم مسبقاً', 'اختر اسم مستخدم آخر.');
+          return;
+        }
+      }
+
+      const nextBranchId = editRole === 'admin' ? '' : selectedBranch!.branchId;
+      const nextBranchName = editRole === 'admin' ? 'الإدارة العامة' : selectedBranch!.branchName;
+
+      await updateEmployeeProfile(
+        editTarget,
+        {
+          fullName: cleanName,
+          username: cleanUsername,
+          role: editRole,
+          branchId: nextBranchId,
+          branchName: nextBranchName,
+          accountStatus: editStatus,
+        },
+        profile,
+      );
+
+      // Sync branch manager reference if branch changed
+      if (selectedBranch && selectedBranch.managerId !== editTarget.uid) {
+        try {
+          await updateBranch(
+            selectedBranch,
+            {
+              branchName: selectedBranch.branchName,
+              branchCode: selectedBranch.branchCode,
+              location: selectedBranch.location || 'المملكة العربية السعودية',
+              managerId: editTarget.uid,
+              managerName: `@${cleanUsername}`,
+              operatingDays: selectedBranch.operatingDays?.length
+                ? selectedBranch.operatingDays
+                : [0, 1, 2, 3, 4, 5, 6],
+              status: selectedBranch.status,
+            },
+            profile,
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+
+      notify('success', 'تم تحديث بيانات المستخدم بنجاح', `${cleanName} (@${cleanUsername})`);
+      setEditTarget(null);
+      await loadData();
+    } catch (err) {
+      notify('error', 'تعذر تحديث بيانات المستخدم', parseArabicError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!profile || !deleteTarget || busy) return;
+    setBusy(true);
+    try {
+      await deleteEmployeeAccount(deleteTarget, profile);
+      notify(
+        'success',
+        'تم حذف المستخدم بنجاح',
+        `تم حذف حساب @${deleteTarget.username} مع الاحتفاظ بكافة التقارير السابقة.`,
+      );
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      notify('error', 'تعذر حذف المستخدم', parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -230,9 +390,9 @@ export function EmployeeManagement() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#161513]">حسابات الفروع والمدير</h2>
+          <h2 className="text-base font-bold text-[#161513]">حسابات الفروع والمستخدمين</h2>
           <p className="mt-1 text-xs text-[#6E6A63]">
-            حساب المدير الرئيسي + يوزر مستقل لكل فرع · الإجمالي: {accounts.length} · نشط: {activeCount}
+            إضافة وتعديل وحذف حسابات المستخدمين وربط كل حساب بفرعه · الإجمالي: {accounts.length} · نشط: {activeCount}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -246,11 +406,11 @@ export function EmployeeManagement() {
           </button>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#262421] whitespace-nowrap"
           >
             <UserPlus className="h-4 w-4" />
-            <span>إضافة فرع ويوزر</span>
+            <span>إضافة مستخدم فرع</span>
           </button>
         </div>
       </div>
@@ -271,31 +431,56 @@ export function EmployeeManagement() {
             accounts.map((acc) => {
               const isSelf = acc.uid === profile?.uid;
               const isAdminAcc = acc.role === 'admin';
+              const linkedBranch = acc.branchId ? branchById.get(acc.branchId) : undefined;
               return (
                 <div key={acc.uid} className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-[#161513]">
-                        {isAdminAcc ? acc.fullName : acc.branchName || acc.fullName}
+                        {acc.fullName}
                       </p>
                       <p className="mt-0.5 text-xs text-[#6E6A63]">
                         <span className="font-mono font-semibold text-[#111111]" dir="ltr">
                           @{acc.username}
-                        </span>{' '}
-                        · {isAdminAcc ? 'المدير (أدمن)' : 'حساب فرع'}
+                        </span>
+                        {' · '}
+                        {isAdminAcc
+                          ? 'المدير (أدمن)'
+                          : linkedBranch
+                            ? `${linkedBranch.branchCode} — ${linkedBranch.branchName}`
+                            : acc.branchName || 'حساب فرع'}
                       </p>
                     </div>
                     <ActiveStatusText status={acc.accountStatus} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(acc)}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F6F5F2] px-3 py-2 text-xs font-semibold text-[#161513]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>تعديل</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetTarget(acc);
+                        setNewPassword('');
+                      }}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#161513]"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>كلمة المرور</span>
+                    </button>
                     {!isSelf && (
                       <button
                         type="button"
                         onClick={() => setStatusTarget(acc)}
-                        className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${
+                        className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${
                           acc.accountStatus === 'active'
-                            ? 'border-[#B91C1C]/30 text-[#B91C1C]'
+                            ? 'border-[#B45309]/30 text-[#B45309]'
                             : 'border-[#15803D]/30 text-[#15803D]'
                         }`}
                       >
@@ -303,17 +488,16 @@ export function EmployeeManagement() {
                         <span>{acc.accountStatus === 'active' ? 'تعطيل' : 'تفعيل'}</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setResetTarget(acc);
-                        setNewPassword('');
-                      }}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#161513]"
-                    >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      <span>كلمة المرور</span>
-                    </button>
+                    {!isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(acc)}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#B91C1C]/5 px-3 py-2 text-xs font-semibold text-[#B91C1C]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>حذف</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -323,27 +507,28 @@ export function EmployeeManagement() {
 
         {/* Desktop Table (md+) */}
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[760px] text-right text-xs">
+          <table className="w-full min-w-[860px] text-right text-xs">
             <thead>
               <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
-                <th className="px-4 py-3 font-semibold">الفرع / الحساب</th>
+                <th className="px-4 py-3 font-semibold">الاسم</th>
                 <th className="px-3 py-3 font-semibold">اسم المستخدم</th>
-                <th className="px-3 py-3 font-semibold">النوع</th>
+                <th className="px-3 py-3 font-semibold">الفرع</th>
+                <th className="px-3 py-3 font-semibold">الصلاحية</th>
                 <th className="px-3 py-3 font-semibold">الحالة</th>
-                <th className="px-3 py-3 font-semibold">آخر تسجيل دخول</th>
+                <th className="px-3 py-3 font-semibold">آخر دخول</th>
                 <th className="px-4 py-3 font-semibold">إجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E3DC]">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#6E6A63]">
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#6E6A63]">
                     جاري تحميل الحسابات...
                   </td>
                 </tr>
               ) : accounts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#6E6A63]">
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#6E6A63]">
                     لا توجد حسابات بعد.
                   </td>
                 </tr>
@@ -351,13 +536,26 @@ export function EmployeeManagement() {
                 accounts.map((acc) => {
                   const isSelf = acc.uid === profile?.uid;
                   const isAdminAcc = acc.role === 'admin';
+                  const linkedBranch = acc.branchId ? branchById.get(acc.branchId) : undefined;
                   return (
                     <tr key={acc.uid} className="hover:bg-[#F6F5F2]/70">
-                      <td className="px-4 py-3 font-semibold text-[#161513]">
-                        {isAdminAcc ? acc.fullName : acc.branchName || acc.fullName}
-                      </td>
+                      <td className="px-4 py-3 font-semibold text-[#161513]">{acc.fullName}</td>
                       <td className="px-3 py-3 font-mono font-semibold text-[#111111]" dir="ltr">
                         @{acc.username}
+                      </td>
+                      <td className="px-3 py-3 text-[#161513]">
+                        {isAdminAcc ? (
+                          <span className="text-[#6E6A63]">الإدارة العامة</span>
+                        ) : linkedBranch ? (
+                          <span>
+                            <span className="font-mono font-bold text-[#8F7748]" dir="ltr">
+                              {linkedBranch.branchCode}
+                            </span>{' '}
+                            · {linkedBranch.branchName}
+                          </span>
+                        ) : (
+                          acc.branchName || '—'
+                        )}
                       </td>
                       <td className="px-3 py-3 font-medium text-[#262421]">
                         {isAdminAcc ? 'المدير (أدمن)' : 'حساب فرع'}
@@ -369,21 +567,15 @@ export function EmployeeManagement() {
                         {formatRiyadhDateTime(acc.lastLoginAt || acc.createdAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => setStatusTarget(acc)}
-                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium ${
-                                acc.accountStatus === 'active'
-                                  ? 'border-[#B91C1C]/30 text-[#B91C1C] hover:bg-[#B91C1C]/5'
-                                  : 'border-[#15803D]/30 text-[#15803D] hover:bg-[#15803D]/5'
-                              }`}
-                            >
-                              <Power className="h-3.5 w-3.5" />
-                              <span>{acc.accountStatus === 'active' ? 'تعطيل' : 'تفعيل'}</span>
-                            </button>
-                          )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(acc)}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E6E3DC] bg-white px-2.5 py-1 text-xs font-semibold text-[#161513] hover:bg-[#F6F5F2] whitespace-nowrap"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>تعديل</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -391,11 +583,35 @@ export function EmployeeManagement() {
                               setNewPassword('');
                             }}
                             title="تعيين كلمة مرور جديدة"
-                            className="inline-flex items-center gap-1 rounded-md border border-[#E6E3DC] px-2.5 py-1 text-xs font-medium text-[#262421] hover:bg-[#F6F5F2]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E6E3DC] px-2.5 py-1 text-xs font-medium text-[#262421] hover:bg-[#F6F5F2] whitespace-nowrap"
                           >
                             <KeyRound className="h-3.5 w-3.5" />
                             <span>كلمة المرور</span>
                           </button>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => setStatusTarget(acc)}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                                acc.accountStatus === 'active'
+                                  ? 'border-[#B45309]/30 text-[#B45309] hover:bg-[#B45309]/5'
+                                  : 'border-[#15803D]/30 text-[#15803D] hover:bg-[#15803D]/5'
+                              }`}
+                            >
+                              <Power className="h-3.5 w-3.5" />
+                              <span>{acc.accountStatus === 'active' ? 'تعطيل' : 'تفعيل'}</span>
+                            </button>
+                          )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(acc)}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#B91C1C]/30 px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/5 whitespace-nowrap"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>حذف</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -407,7 +623,7 @@ export function EmployeeManagement() {
         </div>
       </section>
 
-      {/* Create Branch + User Modal */}
+      {/* Create Branch User Modal */}
       {createOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
@@ -419,7 +635,7 @@ export function EmployeeManagement() {
             className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-              <h3 className="text-base font-bold text-[#161513]">إضافة فرع جديد مع يوزر</h3>
+              <h3 className="text-base font-bold text-[#161513]">إضافة مستخدم فرع</h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
@@ -430,22 +646,65 @@ export function EmployeeManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={100}
-                value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                placeholder="مثال: فرع العرب مول"
-                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-              />
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الفرع</label>
+              <select
+                value={selectedCreateBranchId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedCreateBranchId(val);
+                  const found = branchById.get(val);
+                  if (found) {
+                    setBranchName(found.branchName);
+                    setBranchCode(found.branchCode);
+                  } else {
+                    setBranchName('');
+                    setBranchCode('');
+                  }
+                }}
+                className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+              >
+                {branches.map((b) => (
+                  <option key={b.branchId} value={b.branchId}>
+                    {b.branchCode} — {b.branchName}
+                  </option>
+                ))}
+                <option value="__new__">+ إنشاء فرع جديد</option>
+              </select>
             </div>
+
+            {selectedCreateBranchId === '__new__' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-1">
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">رمز الفرع</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    maxLength={20}
+                    value={branchCode}
+                    onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                    placeholder="RSM"
+                    className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع الجديد</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={branchName}
+                    onChange={(e) => setBranchName(e.target.value)}
+                    placeholder="مثال: رد سي مول"
+                    className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                اسم المستخدم للفرع (إنجليزي بدون مسافات)
+                اسم المستخدم (إنجليزي بدون مسافات)
               </label>
               <input
                 type="text"
@@ -455,13 +714,13 @@ export function EmployeeManagement() {
                 maxLength={60}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="branch01"
+                placeholder="th"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور للفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور</label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
@@ -490,7 +749,123 @@ export function EmployeeManagement() {
                 disabled={busy}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {busy ? 'جاري الإنشاء...' : 'حفظ الفرع واليوزر'}
+                {busy ? 'جاري الإنشاء...' : 'حفظ الحساب'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveEditUser}
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
+              <h3 className="text-base font-bold text-[#161513]">تعديل بيانات المستخدم</h3>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الاسم الظاهر</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم المستخدم</label>
+              <input
+                type="text"
+                required
+                dir="ltr"
+                minLength={2}
+                maxLength={60}
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الصلاحية</label>
+                <select
+                  value={editRole}
+                  disabled={editTarget.uid === profile?.uid}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2.5 text-xs text-[#161513] focus:border-[#111111] focus:outline-none disabled:opacity-60"
+                >
+                  <option value="branch">حساب فرع</option>
+                  <option value="employee">موظف فرع</option>
+                  <option value="admin">مدير النظام (أدمن)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">حالة الحساب</label>
+                <select
+                  value={editStatus}
+                  disabled={editTarget.uid === profile?.uid}
+                  onChange={(e) => setEditStatus(e.target.value as AccountStatus)}
+                  className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2.5 text-xs text-[#161513] focus:border-[#111111] focus:outline-none disabled:opacity-60"
+                >
+                  <option value="active">نشط</option>
+                  <option value="inactive">معطّل</option>
+                </select>
+              </div>
+            </div>
+
+            {editRole !== 'admin' && (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الفرع المرتبط</label>
+                <select
+                  required
+                  value={editBranchId}
+                  onChange={(e) => setEditBranchId(e.target.value)}
+                  className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                >
+                  <option value="">اختر الفرع...</option>
+                  {branches.map((b) => (
+                    <option key={b.branchId} value={b.branchId}>
+                      {b.branchCode} — {b.branchName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
+              >
+                {busy ? 'جاري الحفظ...' : 'حفظ التعديلات'}
               </button>
             </div>
           </form>
@@ -571,14 +946,30 @@ export function EmployeeManagement() {
         title={statusTarget?.accountStatus === 'active' ? 'تأكيد تعطيل الحساب' : 'تأكيد إعادة تفعيل الحساب'}
         description={
           statusTarget?.accountStatus === 'active'
-            ? `سيتم تعطيل حساب "${statusTarget.branchName || statusTarget.fullName}" (@${statusTarget.username}) وإيقاف تسجيل دخوله.`
-            : `سيتم إعادة تفعيل حساب "${statusTarget?.branchName || statusTarget?.fullName}" (@${statusTarget?.username}) ليتمكن من تسجيل الدخول مجدداً.`
+            ? `سيتم تعطيل حساب "${statusTarget.fullName}" (@${statusTarget.username}) وإيقاف تسجيل دخوله.`
+            : `سيتم إعادة تفعيل حساب "${statusTarget?.fullName}" (@${statusTarget?.username}) ليتمكن من تسجيل الدخول مجدداً.`
         }
         confirmLabel={statusTarget?.accountStatus === 'active' ? 'تعطيل الحساب' : 'إعادة التفعيل'}
         variant={statusTarget?.accountStatus === 'active' ? 'danger' : 'primary'}
         loading={busy}
         onConfirm={() => void handleConfirmStatusToggle()}
         onCancel={() => setStatusTarget(null)}
+      />
+
+      {/* Permanent Delete User Confirm Dialog */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="تأكيد حذف المستخدم نهائياً"
+        description={
+          deleteTarget
+            ? `هل أنت متأكد من حذف حساب "${deleteTarget.fullName}" (@${deleteTarget.username})؟ لن يتمكن من تسجيل الدخول مجدداً، مع الاحتفاظ بجميع تقارير المبيعات التاريخية.`
+            : ''
+        }
+        confirmLabel="حذف المستخدم"
+        variant="danger"
+        loading={busy}
+        onConfirm={() => void handleConfirmDeleteUser()}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

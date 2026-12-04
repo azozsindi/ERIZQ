@@ -150,13 +150,23 @@ export function BranchHome() {
                   </p>
                 </div>
               </div>
-              <Link
-                to={`/reports/${todayReport.reportId}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#15803D]/30 bg-white px-4 py-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#ECFDF3] whitespace-nowrap"
-              >
-                <span>عرض التقرير</span>
-                <ArrowUpLeft className="h-3.5 w-3.5" />
-              </Link>
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to={`/reports/${todayReport.reportId}`}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#15803D]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#ECFDF3] whitespace-nowrap"
+                >
+                  <span>عرض</span>
+                  <ArrowUpLeft className="h-3.5 w-3.5" />
+                </Link>
+                {todayReport.status !== 'pending_approval' && (
+                  <Link
+                    to={`/reports/${todayReport.reportId}?edit=1`}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#8F7748] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] whitespace-nowrap"
+                  >
+                    <span>تعديل</span>
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-4 rounded-xl border border-[#C6B697]/60 bg-[#FAF7F0] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -257,24 +267,38 @@ export function BranchHome() {
             {/* Mobile compact list */}
             <div className="divide-y divide-[#ECE7DD] sm:hidden">
               {reports.slice(0, 7).map((rep) => (
-                <Link
-                  key={rep.reportId}
-                  to={`/reports/${rep.reportId}`}
-                  className="block py-3.5 transition-colors active:bg-[#FAF7F0]"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#161513] tabular-nums">
-                      {rep.reportDate}
-                    </span>
-                    <ReportStatusText status={rep.status} />
+                <div key={rep.reportId} className="py-3.5">
+                  <Link to={`/reports/${rep.reportId}`} className="block">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[#161513] tabular-nums">
+                        {rep.reportDate}
+                      </span>
+                      <ReportStatusText status={rep.status} />
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <span className="font-mono font-bold text-[#161513] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(rep.totalSalesHalalas)}
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="mt-2 flex items-center justify-end gap-2">
+                    <Link
+                      to={`/reports/${rep.reportId}`}
+                      className="rounded-lg border border-[#DFD8CA] px-3 py-1 text-[11px] font-medium text-[#161513]"
+                    >
+                      عرض
+                    </Link>
+                    {rep.status !== 'pending_approval' && (
+                      <Link
+                        to={`/reports/${rep.reportId}?edit=1`}
+                        className="rounded-lg bg-[#8F7748] px-3 py-1 text-[11px] font-semibold text-white"
+                      >
+                        تعديل
+                      </Link>
+                    )}
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs">
-                    <span className="text-[#6E6A63]">إجمالي المبيعات</span>
-                    <span className="font-mono font-bold text-[#161513] tabular-nums" dir="ltr">
-                      {formatSARFromHalalas(rep.totalSalesHalalas)}
-                    </span>
-                  </div>
-                </Link>
+                </div>
               ))}
             </div>
 
@@ -290,6 +314,7 @@ export function BranchHome() {
                     <th className="py-3 font-semibold">صافي المبيعات</th>
                     <th className="py-3 font-semibold">فرق الإيداع</th>
                     <th className="py-3 font-semibold">الحالة</th>
+                    <th className="py-3 font-semibold">إجراء</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECE7DD]">
@@ -322,6 +347,21 @@ export function BranchHome() {
                       </td>
                       <td className="py-3.5">
                         <ReportStatusText status={rep.status} />
+                      </td>
+                      <td className="py-3.5">
+                        <div className="flex items-center gap-2.5 whitespace-nowrap">
+                          <Link to={`/reports/${rep.reportId}`} className="font-semibold text-[#161513] hover:underline">
+                            عرض
+                          </Link>
+                          {rep.status !== 'pending_approval' && (
+                            <Link
+                              to={`/reports/${rep.reportId}?edit=1`}
+                              className="font-semibold text-[#8F7748] hover:underline"
+                            >
+                              تعديل
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

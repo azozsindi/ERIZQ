@@ -178,6 +178,7 @@ export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   report_created: 'إنشاء تقرير يومي',
   report_amended: 'تعديل تقرير يومي',
+  report_deleted: 'حذف تقرير يومي',
   amendment_requested: 'طلب تعديل تقرير',
   amendment_approved: 'اعتماد تعديل تقرير',
   amendment_rejected: 'رفض طلب تعديل',
@@ -186,6 +187,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   branch_status_changed: 'تغيير حالة فرع',
   employee_created: 'إضافة حساب موظف',
   employee_updated: 'تحديث بيانات موظف',
+  employee_deleted: 'حذف حساب مستخدم',
   employee_status_changed: 'تغيير حالة حساب موظف',
   role_changed: 'تغيير صلاحيات مستخدم',
   settings_updated: 'تحديث إعدادات النظام',
