@@ -146,6 +146,57 @@ async function updateOtherUserPasswordViaSecondaryAuth(
   }
 }
 
+async function provisionOrAdoptSecondaryAuthUser(
+  username: string,
+  password: string,
+): Promise<string> {
+  const internalEmail = `${username}@users.erizq.sa`;
+  const secondaryName = `erizq-provision-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    try {
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, internalEmail, password);
+      return cred.user.uid;
+    } catch (createErr) {
+      const code = (createErr as { code?: string })?.code;
+      if (code !== 'auth/email-already-in-use') {
+        throw mapFirebaseCreateError(createErr);
+      }
+
+      // Username is free in Firestore usernames/, so Auth entry may be an orphan from a prior client-side delete.
+      // Try signing in with the provided password to safely re-adopt the orphaned Auth UID.
+      try {
+        const signInCred = await signInWithEmailAndPassword(secondaryAuth, internalEmail, password);
+        const existingProfile = await getDoc(doc(db, 'users', signInCred.user.uid));
+        if (existingProfile.exists()) {
+          throw new Error('اسم المستخدم مسجّل مسبقاً لحساب آخر في النظام.');
+        }
+        return signInCred.user.uid;
+      } catch (adoptErr) {
+        if (adoptErr instanceof Error && adoptErr.message.includes('مسجّل مسبقاً')) {
+          throw adoptErr;
+        }
+        throw new Error(
+          `اليوزر (${username.toUpperCase()}) مسجّل مسبقاً في Firebase Authentication بكلمة مرور مختلفة. أدخل نفس كلمة المرور السابقة لـ ${username.toUpperCase()} لإعادة ربطه، أو احذفه من Firebase Console ← Authentication ← Users (${internalEmail}) ثم أعد المحاولة.`,
+        );
+      }
+    }
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    try {
+      await deleteApp(secondaryApp);
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
 /**
  * Creates an employee account in Firebase Auth + Firestore on erizq-9de0c.
  * Uses server-side Firebase Admin SDK first (atomic Auth + Firestore + usernames uniqueness),
@@ -197,24 +248,7 @@ export async function createEmployeeAccount(
   }
 
   const internalEmail = `${username}@users.erizq.sa`;
-  const secondaryName = `erizq-provision-${Date.now()}`;
-  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
-  const secondaryAuth = getAuth(secondaryApp);
-
-  let newUid = '';
-  try {
-    const cred = await createUserWithEmailAndPassword(secondaryAuth, internalEmail, password);
-    newUid = cred.user.uid;
-    await signOut(secondaryAuth);
-    await deleteApp(secondaryApp);
-  } catch (err) {
-    try {
-      await deleteApp(secondaryApp);
-    } catch {
-      // ignore cleanup error
-    }
-    throw mapFirebaseCreateError(err);
-  }
+  const newUid = await provisionOrAdoptSecondaryAuthUser(username, password);
 
   try {
     await setDoc(doc(db, 'users', newUid), {
@@ -366,28 +400,7 @@ export async function updateEmployeeProfile(
     }
 
     const newInternalEmail = `${cleanUsername}@users.erizq.sa`;
-    const secondaryName = `erizq-rotate-${Date.now()}`;
-    const secondaryApp = initializeApp(firebaseConfig, secondaryName);
-    const secondaryAuth = getAuth(secondaryApp);
-
-    let newUid = '';
-    try {
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, newInternalEmail, cleanNewPassword);
-      newUid = cred.user.uid;
-    } catch (authErr) {
-      throw mapFirebaseCreateError(authErr);
-    } finally {
-      try {
-        await signOut(secondaryAuth);
-      } catch {
-        // ignore
-      }
-      try {
-        await deleteApp(secondaryApp);
-      } catch {
-        // ignore
-      }
-    }
+    const newUid = await provisionOrAdoptSecondaryAuthUser(cleanUsername, cleanNewPassword);
 
     try {
       await setDoc(doc(db, 'users', newUid), {

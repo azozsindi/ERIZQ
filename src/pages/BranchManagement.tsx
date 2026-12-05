@@ -110,15 +110,24 @@ export function BranchManagement() {
 
   const branchUserMap = useMemo(() => {
     const map = new Map<string, UserProfile>();
-    employees.forEach((emp) => {
-      if (emp.role !== 'admin' && emp.branchId) {
-        if (!map.has(emp.branchId) || emp.accountStatus === 'active') {
-          map.set(emp.branchId, emp);
-        }
+    branches.forEach((branch) => {
+      const branchUsers = employees.filter(
+        (emp) => emp.role !== 'admin' && emp.branchId === branch.branchId,
+      );
+      if (branchUsers.length === 0) return;
+      const codeLower = branch.branchCode.trim().toLowerCase();
+      const preferred =
+        branchUsers.find((u) => u.accountStatus === 'active' && u.uid === branch.managerId) ||
+        branchUsers.find((u) => u.accountStatus === 'active' && u.username === codeLower) ||
+        branchUsers.find((u) => u.accountStatus === 'active') ||
+        branchUsers.find((u) => u.uid === branch.managerId) ||
+        branchUsers[0];
+      if (preferred) {
+        map.set(branch.branchId, preferred);
       }
     });
     return map;
-  }, [employees]);
+  }, [branches, employees]);
 
   const missingOrUnsyncedOfficial = useMemo(() => {
     return OFFICIAL_BRANCHES.filter(
@@ -338,6 +347,13 @@ export function BranchManagement() {
     const cleanUsername = cleanCode.toLowerCase();
     const cleanPassword = password.trim();
     const primaryLinkedUser = branchUserMap.get(editingBranch.branchId);
+    const sameBranchMatchingUser = employees.find(
+      (u) =>
+        u.role !== 'admin' &&
+        u.branchId === editingBranch.branchId &&
+        u.username === cleanUsername,
+    );
+    const activeTargetUser = sameBranchMatchingUser || primaryLinkedUser;
 
     if (cleanName.length < 2) {
       notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
@@ -351,30 +367,38 @@ export function BranchManagement() {
       notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور الجديدة 6 أحرف على الأقل.');
       return;
     }
+    if (activeTargetUser && cleanUsername !== activeTargetUser.username && !cleanPassword) {
+      notify(
+        'warning',
+        'أدخل كلمة المرور لتغيير اليوزر',
+        `لتحويل يوزر الدخول من @${activeTargetUser.username} إلى ${cleanCode} يرجى إدخال كلمة المرور ثم الضغط على حفظ التعديلات.`,
+      );
+      return;
+    }
 
     setSaving(true);
     try {
       let nextManagerId = editingBranch.managerId || '';
       let nextManagerName = editingBranch.managerName || '';
 
-      if (primaryLinkedUser) {
+      if (activeTargetUser) {
         const credentialsChanged =
-          cleanUsername !== primaryLinkedUser.username || cleanPassword.length > 0;
-        const nameChanged = primaryLinkedUser.branchName !== cleanName;
+          cleanUsername !== activeTargetUser.username || cleanPassword.length > 0;
+        const nameChanged = activeTargetUser.branchName !== cleanName;
 
         if (credentialsChanged || nameChanged) {
           const updated = await updateEmployeeProfile(
-            primaryLinkedUser,
+            activeTargetUser,
             {
               fullName:
-                primaryLinkedUser.fullName === editingBranch.branchName
+                activeTargetUser.fullName === editingBranch.branchName
                   ? cleanName
-                  : primaryLinkedUser.fullName,
+                  : activeTargetUser.fullName,
               username: cleanUsername,
-              role: primaryLinkedUser.role,
+              role: activeTargetUser.role,
               branchId: editingBranch.branchId,
               branchName: cleanName,
-              accountStatus: primaryLinkedUser.accountStatus,
+              accountStatus: activeTargetUser.accountStatus,
               ...(cleanPassword ? { newPassword: cleanPassword } : {}),
               ...(currentPassword.trim() ? { currentPassword: currentPassword.trim() } : {}),
             },
@@ -382,6 +406,9 @@ export function BranchManagement() {
           );
           nextManagerId = updated.uid;
           nextManagerName = `@${cleanUsername}`;
+        } else {
+          nextManagerId = activeTargetUser.uid;
+          nextManagerName = `@${activeTargetUser.username}`;
         }
       } else if (cleanUsername.length >= 2 && cleanPassword.length >= 6) {
         const createdAccount = await createEmployeeAccount(
@@ -415,28 +442,19 @@ export function BranchManagement() {
         profile,
       );
 
-      // Sync branch name on any secondary linked users
-      const otherLinkedUsers = employees.filter(
-        (u) => u.branchId === editingBranch.branchId && u.uid !== primaryLinkedUser?.uid,
+      // Clean up stale duplicate branch accounts (e.g. old @er2 left over after switching to @th)
+      const staleBranchUsers = employees.filter(
+        (u) =>
+          u.role !== 'admin' &&
+          u.branchId === editingBranch.branchId &&
+          u.uid !== nextManagerId &&
+          u.username !== cleanUsername,
       );
-      for (const otherUser of otherLinkedUsers) {
-        if (otherUser.branchName !== cleanName) {
-          try {
-            await updateEmployeeProfile(
-              otherUser,
-              {
-                fullName: otherUser.fullName === editingBranch.branchName ? cleanName : otherUser.fullName,
-                username: otherUser.username,
-                role: otherUser.role,
-                branchId: editingBranch.branchId,
-                branchName: cleanName,
-                accountStatus: otherUser.accountStatus,
-              },
-              profile,
-            );
-          } catch {
-            // non-blocking sync
-          }
+      for (const staleUser of staleBranchUsers) {
+        try {
+          await deleteEmployeeAccount(staleUser, profile);
+        } catch {
+          // non-blocking cleanup
         }
       }
 
@@ -568,6 +586,8 @@ export function BranchManagement() {
     if (!deleteTarget || !profile || saving) return;
     setSaving(true);
     try {
+      await deleteBranch(deleteTarget, profile);
+
       const linkedUsers = employees.filter(
         (u) => u.branchId === deleteTarget.branchId && u.role !== 'admin',
       );
@@ -578,8 +598,6 @@ export function BranchManagement() {
           // non-blocking user cleanup
         }
       }
-
-      await deleteBranch(deleteTarget, profile);
       notify(
         'success',
         `تم حذف فرع "${deleteTarget.branchName}" بنجاح`,
@@ -964,6 +982,26 @@ export function BranchManagement() {
                 placeholder="TH"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
               />
+              {(() => {
+                const currentAcc = branchUserMap.get(editingBranch.branchId);
+                const nextClean = branchCode.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+                if (currentAcc && nextClean && currentAcc.username !== nextClean) {
+                  return (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[#8F7748]">
+                      اليوزر المسجّل حالياً:{' '}
+                      <strong className="font-mono" dir="ltr">
+                        @{currentAcc.username}
+                      </strong>{' '}
+                      — أدخل الباسورد ثم اضغط حفظ التعديلات لتحويل الدخول إلى{' '}
+                      <strong className="font-mono" dir="ltr">
+                        {branchCode.trim().toUpperCase()}
+                      </strong>
+                      .
+                    </p>
+                  );
+                }
+                return null;
+              })()}
             </div>
 
             {needsCurrentPassword && (
