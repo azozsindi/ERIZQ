@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Eye,
@@ -28,7 +27,6 @@ import {
 } from '../services/branchService';
 import {
   createEmployeeAccount,
-  CurrentPasswordRequiredError,
   deleteEmployeeAccount,
   fetchAllEmployees,
   isUsernameTaken,
@@ -39,18 +37,12 @@ import { fetchReportsForUser } from '../services/reportService';
 import { Branch, DailyReport, UserProfile } from '../types/erizq';
 import { formatRiyadhDateTime, formatSARFromHalalas } from '../utils/finance';
 
-const OFFICIAL_BRANCHES = [
-  { code: 'TH', name: 'التحلية سنتر', keywords: ['التحلية', 'تحلية', 'th'] },
-  { code: 'RSM', name: 'رد سي مول', keywords: ['رد سي', 'ريد سي', 'rsm', 'red sea'] },
-  { code: 'MOA', name: 'عرب مول', keywords: ['عرب مول', 'العرب مول', 'moa', 'arab'] },
-] as const;
-
 export function BranchManagement() {
   const { profile } = useAuth();
   const { notify } = useToast();
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [employees, setEmployees] = useState<UserProfile[]>([]);
+  const [branchAccounts, setBranchAccounts] = useState<UserProfile[]>([]);
   const [reports, setReports] = useState<DailyReport[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,31 +50,26 @@ export function BranchManagement() {
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [attachAccountBranch, setAttachAccountBranch] = useState<Branch | null>(null);
   const [saving, setSaving] = useState(false);
-  const [syncingOfficial, setSyncingOfficial] = useState(false);
   const [toggleTarget, setToggleTarget] = useState<Branch | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Branch | null>(null);
 
-  // Branch & user form fields
+  // Branch form fields
   const [branchName, setBranchName] = useState('');
   const [branchCode, setBranchCode] = useState('');
-  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [needsCurrentPassword, setNeedsCurrentPassword] = useState(false);
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showEditPassword, setShowEditPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const loadData = async () => {
     if (!profile) return;
     setLoading(true);
     try {
-      const [brList, empList, repList] = await Promise.all([
+      const [brList, accList, repList] = await Promise.all([
         fetchBranchesForUser(profile),
         fetchAllEmployees(),
         fetchReportsForUser(profile, { maxResults: 500 }),
       ]);
       setBranches(brList);
-      setEmployees(empList);
+      setBranchAccounts(accList);
       setReports(repList);
     } catch (err) {
       notify('error', 'تعذر تحميل بيانات الفروع', parseArabicError(err));
@@ -111,125 +98,30 @@ export function BranchManagement() {
   const branchUserMap = useMemo(() => {
     const map = new Map<string, UserProfile>();
     branches.forEach((branch) => {
-      const branchUsers = employees.filter(
-        (emp) => emp.role !== 'admin' && emp.branchId === branch.branchId,
+      const linked = branchAccounts.filter(
+        (acc) => acc.role !== 'admin' && acc.branchId === branch.branchId,
       );
-      if (branchUsers.length === 0) return;
+      if (linked.length === 0) return;
       const codeLower = branch.branchCode.trim().toLowerCase();
       const preferred =
-        branchUsers.find((u) => u.accountStatus === 'active' && u.uid === branch.managerId) ||
-        branchUsers.find((u) => u.accountStatus === 'active' && u.username === codeLower) ||
-        branchUsers.find((u) => u.accountStatus === 'active') ||
-        branchUsers.find((u) => u.uid === branch.managerId) ||
-        branchUsers[0];
+        linked.find((u) => u.accountStatus === 'active' && u.username === codeLower) ||
+        linked.find((u) => u.accountStatus === 'active' && u.uid === branch.managerId) ||
+        linked.find((u) => u.accountStatus === 'active') ||
+        linked.find((u) => u.username === codeLower) ||
+        linked.find((u) => u.uid === branch.managerId) ||
+        linked[0];
       if (preferred) {
         map.set(branch.branchId, preferred);
       }
     });
     return map;
-  }, [branches, employees]);
-
-  const missingOrUnsyncedOfficial = useMemo(() => {
-    return OFFICIAL_BRANCHES.filter(
-      (preset) =>
-        !branches.some(
-          (b) =>
-            b.branchCode.trim().toUpperCase() === preset.code &&
-            b.branchName.trim() === preset.name,
-        ),
-    );
-  }, [branches]);
-
-  const handleSyncOfficialBranches = async () => {
-    if (!profile || syncingOfficial) return;
-    setSyncingOfficial(true);
-    try {
-      let createdCount = 0;
-      let updatedCount = 0;
-      const usedIds = new Set<string>();
-
-      for (const preset of OFFICIAL_BRANCHES) {
-        const matched = branches.find((b) => {
-          if (usedIds.has(b.branchId)) return false;
-          const codeUp = b.branchCode.trim().toUpperCase();
-          const nameLow = b.branchName.trim().toLowerCase();
-          return (
-            codeUp === preset.code ||
-            preset.keywords.some((kw) => nameLow.includes(kw.toLowerCase()))
-          );
-        });
-
-        if (matched) {
-          usedIds.add(matched.branchId);
-          if (matched.branchCode.trim().toUpperCase() !== preset.code || matched.branchName.trim() !== preset.name) {
-            await updateBranch(
-              matched,
-              {
-                branchName: preset.name,
-                branchCode: preset.code,
-                location: matched.location || 'جدة — المملكة العربية السعودية',
-                managerId: matched.managerId || '',
-                managerName: matched.managerName || '',
-                operatingDays: matched.operatingDays?.length ? matched.operatingDays : [0, 1, 2, 3, 4, 5, 6],
-                status: matched.status,
-              },
-              profile,
-            );
-            const linkedUser = branchUserMap.get(matched.branchId);
-            if (linkedUser && linkedUser.branchName !== preset.name) {
-              try {
-                await updateEmployeeProfile(
-                  linkedUser,
-                  {
-                    fullName: linkedUser.fullName === matched.branchName ? preset.name : linkedUser.fullName,
-                    username: linkedUser.username,
-                    role: linkedUser.role,
-                    branchId: matched.branchId,
-                    branchName: preset.name,
-                    accountStatus: linkedUser.accountStatus,
-                  },
-                  profile,
-                );
-              } catch {
-                // non-blocking sync
-              }
-            }
-            updatedCount += 1;
-          }
-        } else {
-          await createBranch(
-            {
-              branchName: preset.name,
-              branchCode: preset.code,
-              location: 'جدة — المملكة العربية السعودية',
-              managerId: '',
-              managerName: '',
-              operatingDays: [0, 1, 2, 3, 4, 5, 6],
-            },
-            profile,
-          );
-          createdCount += 1;
-        }
-      }
-
-      notify(
-        'success',
-        'تم تجهيز الفروع الرسمية بنجاح',
-        `TH التحلية سنتر · RSM رد سي مول · MOA عرب مول (${createdCount} جديد، ${updatedCount} محدث).`,
-      );
-      await loadData();
-    } catch (err) {
-      notify('error', 'تعذر تجهيز الفروع الرسمية', parseArabicError(err));
-    } finally {
-      setSyncingOfficial(false);
-    }
-  };
+  }, [branches, branchAccounts]);
 
   const openCreateModal = () => {
     setBranchName('');
     setBranchCode('');
-    setUsername('');
     setPassword('');
+    setShowPassword(false);
     setCreateOpen(true);
   };
 
@@ -237,21 +129,18 @@ export function BranchManagement() {
     setEditingBranch(b);
     setBranchName(b.branchName);
     setBranchCode(b.branchCode);
-    setUsername(b.branchCode.trim().toLowerCase());
     setPassword('');
-    setCurrentPassword('');
-    setNeedsCurrentPassword(false);
-    setShowCurrentPassword(false);
-    setShowEditPassword(false);
+    setShowPassword(false);
   };
 
   const openAttachAccountModal = (b: Branch) => {
     setAttachAccountBranch(b);
-    setUsername(b.branchCode.trim().toLowerCase());
+    setBranchCode(b.branchCode);
     setPassword('');
+    setShowPassword(false);
   };
 
-  const handleCreateBranchWithUser = async (e: React.FormEvent) => {
+  const handleCreateBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || saving) return;
 
@@ -265,7 +154,7 @@ export function BranchManagement() {
       return;
     }
     if (cleanCode.length < 2) {
-      notify('warning', 'رمز الفرع غير صالح', 'أدخل رمز الفرع بالإنجليزي بدون مسافات (حرفين على الأقل مثل TH أو RSM أو MOA) — وسيُستخدم نفسه كيوزر للدخول.');
+      notify('warning', 'يوزر الفرع غير صالح', 'أدخل يوزر الفرع بالإنجليزي بدون مسافات (حرفين على الأقل مثل TH أو RSM).');
       return;
     }
     if (cleanPassword.length < 6) {
@@ -273,19 +162,18 @@ export function BranchManagement() {
       return;
     }
 
-    const safeCode = cleanCode;
     setSaving(true);
     try {
       const taken = await isUsernameTaken(cleanUsername);
       if (taken) {
-        notify('error', 'رمز الفرع / اليوزر مستخدم مسبقاً', 'اختر رمزاً آخر لهذا الفرع.');
+        notify('error', 'اليوزر مستخدم لفرع آخر', 'اختر يوزراً مختلفاً لهذا الفرع.');
         return;
       }
 
       const createdBranch = await createBranch(
         {
           branchName: cleanName,
-          branchCode: safeCode,
+          branchCode: cleanCode,
           location: 'المملكة العربية السعودية',
           managerId: '',
           managerName: `@${cleanUsername}`,
@@ -294,17 +182,27 @@ export function BranchManagement() {
         profile,
       );
 
-      const createdAccount = await createEmployeeAccount(
-        {
-          fullName: cleanName,
-          username: cleanUsername,
-          password: cleanPassword,
-          role: 'branch',
-          branchId: createdBranch.branchId,
-          branchName: createdBranch.branchName,
-        },
-        profile,
-      );
+      let createdAccount;
+      try {
+        createdAccount = await createEmployeeAccount(
+          {
+            fullName: cleanName,
+            username: cleanUsername,
+            password: cleanPassword,
+            role: 'branch',
+            branchId: createdBranch.branchId,
+            branchName: createdBranch.branchName,
+          },
+          profile,
+        );
+      } catch (accountErr) {
+        try {
+          await deleteBranch(createdBranch, profile);
+        } catch {
+          // ignore rollback error
+        }
+        throw accountErr;
+      }
 
       await updateBranch(
         createdBranch,
@@ -322,17 +220,16 @@ export function BranchManagement() {
 
       notify(
         'success',
-        `تم إنشاء فرع "${cleanName}" (${safeCode}) بنجاح`,
-        `يوزر الدخول: ${cleanUsername} — يمكن للفرع الدخول مباشرة من بوابة الفروع.`,
+        `تم إنشاء فرع "${cleanName}" بنجاح`,
+        `يوزر الدخول: ${cleanCode} — يمكن للفرع تسجيل الدخول مباشرة الآن.`,
       );
       setCreateOpen(false);
       setBranchName('');
       setBranchCode('');
-      setUsername('');
       setPassword('');
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر إنشاء الفرع وحسابه', parseArabicError(err));
+      notify('error', 'تعذر إنشاء الفرع', parseArabicError(err));
     } finally {
       setSaving(false);
     }
@@ -346,32 +243,25 @@ export function BranchManagement() {
     const cleanCode = branchCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const cleanUsername = cleanCode.toLowerCase();
     const cleanPassword = password.trim();
-    const primaryLinkedUser = branchUserMap.get(editingBranch.branchId);
-    const sameBranchMatchingUser = employees.find(
-      (u) =>
-        u.role !== 'admin' &&
-        u.branchId === editingBranch.branchId &&
-        u.username === cleanUsername,
-    );
-    const activeTargetUser = sameBranchMatchingUser || primaryLinkedUser;
+    const currentAccount = branchUserMap.get(editingBranch.branchId);
 
     if (cleanName.length < 2) {
       notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
       return;
     }
     if (cleanCode.length < 2) {
-      notify('warning', 'رمز الفرع غير صالح', 'أدخل رمزاً إنجليزياً من حرفين على الأقل مثل TH أو RSM أو MOA.');
+      notify('warning', 'اليوزر غير صالح', 'أدخل يوزراً إنجليزياً من حرفين على الأقل مثل TH أو RSM.');
       return;
     }
     if (cleanPassword && cleanPassword.length < 6) {
-      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور الجديدة 6 أحرف على الأقل.');
+      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.');
       return;
     }
-    if (activeTargetUser && cleanUsername !== activeTargetUser.username && !cleanPassword) {
+    if ((!currentAccount || cleanUsername !== currentAccount.username) && !cleanPassword) {
       notify(
         'warning',
-        'أدخل كلمة المرور لتغيير اليوزر',
-        `لتحويل يوزر الدخول من @${activeTargetUser.username} إلى ${cleanCode} يرجى إدخال كلمة المرور ثم الضغط على حفظ التعديلات.`,
+        'أدخل كلمة المرور لتفعيل اليوزر',
+        `يرجى إدخال كلمة المرور لفرع "${cleanName}" ثم الضغط على حفظ التعديلات لتفعيل الدخول بيوزر ${cleanCode}.`,
       );
       return;
     }
@@ -381,36 +271,32 @@ export function BranchManagement() {
       let nextManagerId = editingBranch.managerId || '';
       let nextManagerName = editingBranch.managerName || '';
 
-      if (activeTargetUser) {
+      if (currentAccount) {
         const credentialsChanged =
-          cleanUsername !== activeTargetUser.username || cleanPassword.length > 0;
-        const nameChanged = activeTargetUser.branchName !== cleanName;
+          cleanUsername !== currentAccount.username || cleanPassword.length > 0;
+        const nameChanged = currentAccount.branchName !== cleanName || currentAccount.fullName !== cleanName;
 
         if (credentialsChanged || nameChanged) {
           const updated = await updateEmployeeProfile(
-            activeTargetUser,
+            currentAccount,
             {
-              fullName:
-                activeTargetUser.fullName === editingBranch.branchName
-                  ? cleanName
-                  : activeTargetUser.fullName,
+              fullName: cleanName,
               username: cleanUsername,
-              role: activeTargetUser.role,
+              role: 'branch',
               branchId: editingBranch.branchId,
               branchName: cleanName,
-              accountStatus: activeTargetUser.accountStatus,
+              accountStatus: editingBranch.status,
               ...(cleanPassword ? { newPassword: cleanPassword } : {}),
-              ...(currentPassword.trim() ? { currentPassword: currentPassword.trim() } : {}),
             },
             profile,
           );
           nextManagerId = updated.uid;
           nextManagerName = `@${cleanUsername}`;
         } else {
-          nextManagerId = activeTargetUser.uid;
-          nextManagerName = `@${activeTargetUser.username}`;
+          nextManagerId = currentAccount.uid;
+          nextManagerName = `@${currentAccount.username}`;
         }
-      } else if (cleanUsername.length >= 2 && cleanPassword.length >= 6) {
+      } else {
         const createdAccount = await createEmployeeAccount(
           {
             fullName: cleanName,
@@ -442,39 +328,31 @@ export function BranchManagement() {
         profile,
       );
 
-      // Clean up stale duplicate branch accounts (e.g. old @er2 left over after switching to @th)
-      const staleBranchUsers = employees.filter(
+      // Remove any duplicate stale accounts previously attached to this same branch
+      const staleAccounts = branchAccounts.filter(
         (u) =>
           u.role !== 'admin' &&
           u.branchId === editingBranch.branchId &&
-          u.uid !== nextManagerId &&
-          u.username !== cleanUsername,
+          u.uid !== nextManagerId,
       );
-      for (const staleUser of staleBranchUsers) {
+      for (const stale of staleAccounts) {
         try {
-          await deleteEmployeeAccount(staleUser, profile);
+          await deleteEmployeeAccount(stale, profile);
         } catch {
           // non-blocking cleanup
         }
       }
 
-      const credNote =
-        cleanUsername && (cleanPassword || cleanUsername !== primaryLinkedUser?.username)
-          ? ` · اليوزر: @${cleanUsername}`
-          : '';
-      notify('success', 'تم تحديث بيانات الفرع والدخول بنجاح', `${cleanCode} · ${cleanName}${credNote}`);
+      notify(
+        'success',
+        'تم حفظ التعديلات بنجاح',
+        `${cleanName} · يوزر الدخول: ${cleanCode}${cleanPassword ? ' · تم تحديث الباسورد' : ''}`,
+      );
       setEditingBranch(null);
       setPassword('');
-      setCurrentPassword('');
-      setNeedsCurrentPassword(false);
       await loadData();
     } catch (err) {
-      if (err instanceof CurrentPasswordRequiredError) {
-        setNeedsCurrentPassword(true);
-        notify('info', 'تأكيد الباسورد الحالي', err.message);
-        return;
-      }
-      notify('error', 'تعذر تحديث بيانات الفرع أو الدخول', parseArabicError(err));
+      notify('error', 'تعذر تحديث بيانات الفرع', parseArabicError(err));
     } finally {
       setSaving(false);
     }
@@ -484,14 +362,12 @@ export function BranchManagement() {
     e.preventDefault();
     if (!profile || !attachAccountBranch || saving) return;
 
-    const cleanUsername = attachAccountBranch.branchCode
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]/g, '');
+    const cleanCode = branchCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanUsername = cleanCode.toLowerCase();
     const cleanPassword = password.trim();
 
-    if (cleanUsername.length < 2) {
-      notify('warning', 'رمز الفرع غير صالح', 'عدّل رمز الفرع أولاً ليكون حرفين إنجليزيين على الأقل.');
+    if (cleanCode.length < 2) {
+      notify('warning', 'اليوزر غير صالح', 'أدخل يوزراً إنجليزياً من حرفين على الأقل.');
       return;
     }
     if (cleanPassword.length < 6) {
@@ -517,7 +393,7 @@ export function BranchManagement() {
         attachAccountBranch,
         {
           branchName: attachAccountBranch.branchName,
-          branchCode: attachAccountBranch.branchCode,
+          branchCode: cleanCode,
           location: attachAccountBranch.location || 'المملكة العربية السعودية',
           managerId: createdAccount.uid,
           managerName: `@${cleanUsername}`,
@@ -529,13 +405,12 @@ export function BranchManagement() {
         profile,
       );
 
-      notify('success', `تم إنشاء يوزر لفرع "${attachAccountBranch.branchName}"`, `اسم المستخدم: ${cleanUsername}`);
+      notify('success', `تم تفعيل الدخول لفرع "${attachAccountBranch.branchName}"`, `يوزر الدخول: ${cleanCode}`);
       setAttachAccountBranch(null);
-      setUsername('');
       setPassword('');
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر إنشاء يوزر الفرع', parseArabicError(err));
+      notify('error', 'تعذر تفعيل يوزر الفرع', parseArabicError(err));
     } finally {
       setSaving(false);
     }
@@ -570,7 +445,7 @@ export function BranchManagement() {
 
       notify(
         'success',
-        toggleTarget.status === 'active' ? 'تم إيقاف الفرع وحسابه بنجاح' : 'تمت إعادة تفعيل الفرع وحسابه بنجاح',
+        toggleTarget.status === 'active' ? 'تم إيقاف الفرع بنجاح' : 'تمت إعادة تفعيل الفرع بنجاح',
         'تم الاحتفاظ بجميع التقارير التاريخية للفرع دون حذف.',
       );
       setToggleTarget(null);
@@ -588,7 +463,7 @@ export function BranchManagement() {
     try {
       await deleteBranch(deleteTarget, profile);
 
-      const linkedUsers = employees.filter(
+      const linkedUsers = branchAccounts.filter(
         (u) => u.branchId === deleteTarget.branchId && u.role !== 'admin',
       );
       for (const linkedUser of linkedUsers) {
@@ -601,7 +476,7 @@ export function BranchManagement() {
       notify(
         'success',
         `تم حذف فرع "${deleteTarget.branchName}" بنجاح`,
-        'تم حذف الفرع وحساب الدخول المرتبط به مع الاحتفاظ بالتقارير التاريخية.',
+        'تم حذف الفرع وإلغاء بيانات دخوله مع الاحتفاظ بالتقارير السابقة.',
       );
       setDeleteTarget(null);
       await loadData();
@@ -639,9 +514,9 @@ export function BranchManagement() {
       {/* Header Summary */}
       <div className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#161513]">الفروع وحسابات الدخول</h2>
+          <h2 className="text-base font-bold text-[#161513]">الفروع</h2>
           <p className="mt-1 text-xs text-[#6E6A63]">
-            الفروع المعتمدة: TH التحلية سنتر · RSM رد سي مول · MOA عرب مول · الإجمالي: {branches.length} · نشط: {activeCount}
+            إجمالي الفروع: {branches.length} · نشط: {activeCount} — لكل فرع يوزر وباسورد لتسجيل تقريره اليومي ويمكنك تعديلها في أي وقت.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -659,36 +534,10 @@ export function BranchManagement() {
             className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#262421] whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
-            <span>إضافة فرع ويوزر</span>
+            <span>إضافة فرع</span>
           </button>
         </div>
       </div>
-
-      {/* Official Branches One-Click Sync Prompt when TH / RSM / MOA are missing or unsynced */}
-      {!loading && missingOrUnsyncedOfficial.length > 0 && (
-        <section className="flex flex-col gap-4 rounded-xl border border-[#C6B697]/60 bg-[#FAF7F0] p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-[#161513]">
-              تجهيز الفروع الرسمية الثلاثة (TH · RSM · MOA)
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
-              سيتم إنشاء أو تحديث رموز وأسماء الفروع تلقائياً إلى:{' '}
-              <strong className="text-[#161513]">TH التحلية سنتر</strong>،{' '}
-              <strong className="text-[#161513]">RSM رد سي مول</strong>،{' '}
-              <strong className="text-[#161513]">MOA عرب مول</strong> مع الحفاظ على الحسابات والتقارير الحالية.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={syncingOfficial}
-            onClick={() => void handleSyncOfficialBranches()}
-            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#8F7748] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] disabled:opacity-50 whitespace-nowrap"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            <span>{syncingOfficial ? 'جاري التجهيز...' : 'اعتماد وتجهيز الفروع الآن'}</span>
-          </button>
-        </section>
-      )}
 
       {/* Branches Grid */}
       {loading ? (
@@ -700,7 +549,7 @@ export function BranchManagement() {
           <Building2 className="mx-auto h-10 w-10 text-[#C6B697]" />
           <h3 className="mt-3 text-base font-bold text-[#161513]">لا توجد فروع مضافة حتى الآن</h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6E6A63]">
-            يمكنك تجهيز الفروع الرسمية الثلاثة (TH · RSM · MOA) بضغطة واحدة أو إضافة فرع جديد مع حساب الدخول الخاص به.
+            أضف فروعك وحدد لكل فرع يوزر وباسورد ليدخل مباشرة ويسجل تقريره اليومي.
           </p>
           <button
             type="button"
@@ -708,7 +557,7 @@ export function BranchManagement() {
             className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#262421]"
           >
             <Plus className="h-4 w-4" />
-            <span>إضافة أول فرع ويوزر</span>
+            <span>إضافة أول فرع</span>
           </button>
         </div>
       ) : (
@@ -732,21 +581,35 @@ export function BranchManagement() {
                         <h3 className="text-base font-bold text-[#161513]">{branch.branchName}</h3>
                       </div>
                       {linkedUser ? (
-                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#262421]">
-                          <UserCheck className="h-3.5 w-3.5 text-[#8F7748]" />
-                          <span>يوزر الدخول:</span>
-                          <strong className="font-mono text-[#111111]" dir="ltr">
-                            @{linkedUser.username}
-                          </strong>
-                        </p>
+                        <div className="mt-1.5 space-y-1.5">
+                          <p className="inline-flex items-center gap-1.5 text-xs text-[#262421]">
+                            <UserCheck className="h-3.5 w-3.5 text-[#8F7748]" />
+                            <span>يوزر الدخول:</span>
+                            <strong className="font-mono uppercase text-[#111111]" dir="ltr">
+                              {linkedUser.username}
+                            </strong>
+                          </p>
+                          {linkedUser.username !== branch.branchCode.trim().toLowerCase() && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(branch)}
+                                className="inline-flex items-center gap-1 rounded-md border border-[#C6B697] bg-[#FAF7F0] px-2 py-0.5 text-[11px] font-semibold text-[#8F7748] hover:bg-[#EFE8D8]"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                                <span>توحيد اليوزر إلى {branch.branchCode}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => openAttachAccountModal(branch)}
-                          className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#C6B697]/10 px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#C6B697]/20"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#FAF7F0] px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#EFE8D8]"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
-                          <span>إنشاء يوزر لهذا الفرع</span>
+                          <span>تعيين يوزر وباسورد للفرع</span>
                         </button>
                       )}
                     </div>
@@ -829,7 +692,7 @@ export function BranchManagement() {
         </div>
       )}
 
-      {/* Create Branch + User Modal */}
+      {/* Create Branch Modal */}
       {createOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
@@ -837,11 +700,11 @@ export function BranchManagement() {
           aria-modal="true"
         >
           <form
-            onSubmit={handleCreateBranchWithUser}
+            onSubmit={handleCreateBranch}
             className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-              <h3 className="text-base font-bold text-[#161513]">إضافة فرع جديد مع يوزر</h3>
+              <h3 className="text-base font-bold text-[#161513]">إضافة فرع جديد</h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
@@ -851,61 +714,57 @@ export function BranchManagement() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">رمز الفرع</label>
-                <input
-                  type="text"
-                  required
-                  dir="ltr"
-                  minLength={2}
-                  maxLength={20}
-                  value={branchCode}
-                  onChange={(e) => {
-                    const up = e.target.value.toUpperCase();
-                    setBranchCode(up);
-                    setUsername(up.toLowerCase());
-                  }}
-                  placeholder="RSM"
-                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  value={branchName}
-                  onChange={(e) => setBranchName(e.target.value)}
-                  placeholder="مثال: رد سي مول"
-                  className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-[#E6E3DC] bg-[#FAF8F4] px-3.5 py-2.5 text-xs text-[#6E6A63]">
-              يوزر الدخول التلقائي (نفس رمز الفرع):{' '}
-              <strong className="font-mono text-[#111111]" dir="ltr">
-                {branchCode.trim() ? branchCode.trim().toUpperCase() : '—'}
-              </strong>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={branchName}
+                onChange={(e) => setBranchName(e.target.value)}
+                placeholder="مثال: التحلية سنتر"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+              />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور للفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اليوزر (رمز الدخول)</label>
+              <input
+                type="text"
+                required
+                dir="ltr"
+                minLength={2}
+                maxLength={20}
+                value={branchCode}
+                onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                placeholder="مثال: TH"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الباسورد</label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   dir="ltr"
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
@@ -922,7 +781,7 @@ export function BranchManagement() {
                 disabled={saving}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {saving ? 'جاري الإنشاء...' : 'حفظ الفرع واليوزر'}
+                {saving ? 'جاري الحفظ...' : 'حفظ الفرع'}
               </button>
             </div>
           </form>
@@ -973,95 +832,52 @@ export function BranchManagement() {
                 minLength={2}
                 maxLength={20}
                 value={branchCode}
-                onChange={(e) => {
-                  const up = e.target.value.toUpperCase();
-                  setBranchCode(up);
-                  setUsername(up.toLowerCase());
-                  setNeedsCurrentPassword(false);
-                }}
+                onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
                 placeholder="TH"
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
               />
-              {(() => {
-                const currentAcc = branchUserMap.get(editingBranch.branchId);
-                const nextClean = branchCode.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
-                if (currentAcc && nextClean && currentAcc.username !== nextClean) {
-                  return (
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[#8F7748]">
-                      اليوزر المسجّل حالياً:{' '}
-                      <strong className="font-mono" dir="ltr">
-                        @{currentAcc.username}
-                      </strong>{' '}
-                      — أدخل الباسورد ثم اضغط حفظ التعديلات لتحويل الدخول إلى{' '}
-                      <strong className="font-mono" dir="ltr">
-                        {branchCode.trim().toUpperCase()}
-                      </strong>
-                      .
-                    </p>
-                  );
-                }
-                return null;
-              })()}
             </div>
 
-            {needsCurrentPassword && (
-              <div className="rounded-lg border border-[#C6B697]/60 bg-[#F6F5F2] p-3">
-                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                  الباسورد الحالي للفرع (للتأكيد)
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
-                  <input
-                    type={showCurrentPassword ? 'text' : 'password'}
-                    required
-                    autoFocus
-                    dir="ltr"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="أدخل كلمة المرور الحالية"
-                    className="w-full rounded-lg border border-[#C6B697] bg-white py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPassword((v) => !v)}
-                    aria-label={showCurrentPassword ? 'إخفاء كلمة المرور الحالية' : 'إظهار كلمة المرور الحالية'}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
-                  >
-                    {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
+            {(() => {
+              const currentAcc = branchUserMap.get(editingBranch.branchId);
+              const nextClean = branchCode.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+              const passwordRequired = !currentAcc || (Boolean(nextClean) && currentAcc.username !== nextClean);
+              return (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                    {passwordRequired ? 'الباسورد' : 'الباسورد الجديد (اختياري)'}
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required={passwordRequired}
+                      autoFocus={passwordRequired}
+                      dir="ltr"
+                      minLength={6}
+                      maxLength={128}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={passwordRequired ? 'أدخل الباسورد (6 أحرف على الأقل)' : 'اتركه فارغاً للإبقاء على الحالي'}
+                      className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#6E6A63]">
+                    {passwordRequired
+                      ? `أدخل الباسورد ثم اضغط حفظ التعديلات لتفعيل الدخول فوراً بيوزر ${branchCode.trim().toUpperCase()}.`
+                      : 'اكتب أي باسورد جديد لتغييره فوراً دون الحاجة للباسورد القديم، أو اتركه فارغاً.'}
+                  </p>
                 </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[#6E6A63]">
-                  أدخل الباسورد الحالي لهذا الفرع ثم اضغط حفظ التعديلات لتطبيق الباسورد الجديد فوراً.
-                </p>
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                {needsCurrentPassword ? 'الباسورد الجديد' : 'الباسورد'}
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
-                <input
-                  type={showEditPassword ? 'text' : 'password'}
-                  dir="ltr"
-                  minLength={6}
-                  maxLength={128}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowEditPassword((v) => !v)}
-                  aria-label={showEditPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
-                >
-                  {showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+              );
+            })()}
 
             <div className="flex items-center justify-end gap-3 border-t border-[#E6E3DC] pt-4">
               <button
@@ -1083,7 +899,7 @@ export function BranchManagement() {
         </div>
       )}
 
-      {/* Attach User Account to Existing Branch Modal */}
+      {/* Attach Login Credentials to Branch Modal */}
       {attachAccountBranch && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/35 p-4 backdrop-blur-[2px]"
@@ -1096,7 +912,7 @@ export function BranchManagement() {
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
               <h3 className="text-base font-bold text-[#161513]">
-                إنشاء يوزر لفرع {attachAccountBranch.branchCode} · {attachAccountBranch.branchName}
+                تعيين يوزر وباسورد — {attachAccountBranch.branchName}
               </h3>
               <button
                 type="button"
@@ -1107,27 +923,44 @@ export function BranchManagement() {
               </button>
             </div>
 
-            <div className="rounded-lg border border-[#E6E3DC] bg-[#FAF8F4] px-3.5 py-2.5 text-xs text-[#6E6A63]">
-              يوزر الدخول التلقائي (نفس رمز الفرع):{' '}
-              <strong className="font-mono text-[#111111]" dir="ltr">
-                {attachAccountBranch.branchCode}
-              </strong>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اليوزر</label>
+              <input
+                type="text"
+                required
+                dir="ltr"
+                minLength={2}
+                maxLength={20}
+                value={branchCode}
+                onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                placeholder="TH"
+                className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
+              />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">كلمة المرور</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الباسورد</label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
+                  autoFocus
                   dir="ltr"
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-3 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
@@ -1144,7 +977,7 @@ export function BranchManagement() {
                 disabled={saving}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {saving ? 'جاري الإنشاء...' : 'إنشاء اليوزر'}
+                {saving ? 'جاري التفعيل...' : 'حفظ وتفعيل'}
               </button>
             </div>
           </form>
@@ -1155,9 +988,11 @@ export function BranchManagement() {
         open={Boolean(toggleTarget)}
         title={toggleTarget?.status === 'active' ? 'تأكيد إيقاف الفرع' : 'تأكيد إعادة تفعيل الفرع'}
         description={
-          toggleTarget?.status === 'active'
-            ? `سيتم إيقاف فرع "${toggleTarget.branchName}" وحساب دخوله مؤقتاً، مع الاحتفاظ بكافة تقاريره التاريخية.`
-            : `سيتم إعادة تفعيل فرع "${toggleTarget?.branchName}" وحساب دخوله ليعود لاستقبال التقارير اليومية.`
+          toggleTarget
+            ? toggleTarget.status === 'active'
+              ? `سيتم إيقاف فرع "${toggleTarget.branchName}" مؤقتاً، مع الاحتفاظ بكافة تقاريره التاريخية.`
+              : `سيتم إعادة تفعيل فرع "${toggleTarget.branchName}" ليعود لاستقبال التقارير اليومية.`
+            : ''
         }
         confirmLabel={toggleTarget?.status === 'active' ? 'إيقاف الفرع' : 'إعادة التفعيل'}
         variant={toggleTarget?.status === 'active' ? 'danger' : 'primary'}
@@ -1171,7 +1006,7 @@ export function BranchManagement() {
         title="تأكيد حذف الفرع نهائياً"
         description={
           deleteTarget
-            ? `هل أنت متأكد من حذف فرع "${deleteTarget.branchName}" (${deleteTarget.branchCode})؟ سيتم حذف الفرع وحساب الدخول المرتبط به نهائياً مع الاحتفاظ بالتقارير السابقة.`
+            ? `هل أنت متأكد من حذف فرع "${deleteTarget.branchName}" (${deleteTarget.branchCode})؟ سيتم حذف الفرع وإلغاء بيانات دخوله نهائياً مع الاحتفاظ بالتقارير السابقة.`
             : ''
         }
         confirmLabel="حذف الفرع نهائياً"

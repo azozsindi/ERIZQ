@@ -172,7 +172,7 @@ export function Login({ portal = 'default' }: LoginProps) {
                 <div>
                   <p className="text-xs font-bold text-[#161513]">حالة تقرير اليوم</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
-                    تأكيد فوري لحفظ التقرير بتوقيت الرياض
+                    تأكيد فوري لحفظ التقرير وتوثيقه مباشرة
                   </p>
                 </div>
               </div>

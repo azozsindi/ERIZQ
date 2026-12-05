@@ -141,8 +141,12 @@ export async function updateBranch(
       operatingDays,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 
-    if (nextManagerId !== branch.managerId || nextBranchName !== branch.branchName) {
+  if (nextManagerId !== branch.managerId || nextBranchName !== branch.branchName) {
+    try {
       const repSnap = await getDocs(
         query(collection(db, 'dailyReports'), where('branchId', '==', branch.branchId)),
       );
@@ -163,9 +167,9 @@ export async function updateBranch(
           await batch.commit();
         }
       }
+    } catch {
+      // non-blocking historical report sync — branch users access reports via branchId
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 
   const statusChanged = updates.status !== branch.status;

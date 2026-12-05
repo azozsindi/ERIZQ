@@ -12,7 +12,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -20,7 +19,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { AccountStatus, UserProfile, UserRole } from '../types/erizq';
-import { ApiHttpError, apiDeleteJson, apiPatchJson, apiPostJson } from './apiClient';
+import { computeBranchAuthEmail, normalizeUsername } from '../utils/authAlias';
 import { createAuditLog } from './auditService';
 import { auth, db, firebaseConfig } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -28,9 +27,14 @@ import { handleFirestoreError, OperationType } from './firestoreError';
 export async function fetchAllEmployees(): Promise<UserProfile[]> {
   const path = 'users';
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as UserProfile);
+    const snap = await getDocs(collection(db, path));
+    const list = snap.docs.map((d) => d.data() as UserProfile);
+    list.sort((a, b) => {
+      const ta = a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : 0;
+      const tb = b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    return list;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -45,14 +49,125 @@ export interface CreateEmployeeInput {
   branchName: string;
 }
 
-export async function isUsernameTaken(rawUsername: string): Promise<boolean> {
-  const clean = rawUsername.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+export async function isUsernameTaken(
+  rawUsername: string,
+  allowedBranchId?: string,
+): Promise<boolean> {
+  const clean = normalizeUsername(rawUsername);
   if (!clean) return false;
   try {
     const snap = await getDoc(doc(db, 'usernames', clean));
-    return snap.exists();
+    if (!snap.exists()) return false;
+    const mappedUid = snap.data()?.uid as string | undefined;
+    if (!mappedUid) return false;
+    const userSnap = await getDoc(doc(db, 'users', mappedUid));
+    if (!userSnap.exists()) return false;
+    const userData = userSnap.data() as Partial<UserProfile>;
+    if (allowedBranchId && userData.role !== 'admin' && userData.branchId === allowedBranchId) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
+  }
+}
+
+async function claimOrVerifyUsernameSlot(
+  cleanUsername: string,
+  excludeUid?: string,
+  allowedBranchId?: string,
+): Promise<void> {
+  const usernameRef = doc(db, 'usernames', cleanUsername);
+  const existingUsernameSnap = await getDoc(usernameRef);
+  if (!existingUsernameSnap.exists()) return;
+
+  const mappedUid = existingUsernameSnap.data()?.uid as string | undefined;
+  if (excludeUid && mappedUid === excludeUid) return;
+
+  if (!mappedUid) {
+    try {
+      await deleteDoc(usernameRef);
+    } catch {
+      // ignore cleanup error
+    }
+    return;
+  }
+
+  const mappedUserSnap = await getDoc(doc(db, 'users', mappedUid));
+  if (!mappedUserSnap.exists()) {
+    // Orphan username mapping — remove safely
+    try {
+      await deleteDoc(usernameRef);
+    } catch {
+      // ignore cleanup error
+    }
+    return;
+  }
+
+  const mappedData = mappedUserSnap.data() as Partial<UserProfile>;
+  if (allowedBranchId && mappedData.role !== 'admin' && mappedData.branchId === allowedBranchId) {
+    return;
+  }
+
+  throw new Error('اليوزر مستخدم مسبقاً لفرع آخر. اختر يوزراً مختلفاً.');
+}
+
+async function upsertUsernameMapping(cleanUsername: string, uid: string): Promise<void> {
+  const ref = doc(db, 'usernames', cleanUsername);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    await updateDoc(ref, {
+      uid,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(ref, {
+      username: cleanUsername,
+      uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+async function upsertUserDoc(
+  uid: string,
+  payload: {
+    fullName: string;
+    username: string;
+    email: string;
+    branchId: string;
+    branchName: string;
+    role: UserRole;
+    accountStatus: AccountStatus;
+  },
+): Promise<void> {
+  const ref = doc(db, 'users', uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    await updateDoc(ref, {
+      fullName: payload.fullName,
+      username: payload.username,
+      email: payload.email,
+      branchId: payload.branchId,
+      branchName: payload.branchName,
+      role: payload.role,
+      accountStatus: payload.accountStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(ref, {
+      uid,
+      fullName: payload.fullName,
+      username: payload.username,
+      email: payload.email,
+      branchId: payload.branchId,
+      branchName: payload.branchName,
+      role: payload.role,
+      accountStatus: payload.accountStatus,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   }
 }
 
@@ -61,127 +176,71 @@ export interface CreateEmployeeResult {
   message: string;
 }
 
-function shouldFallbackToClient(err: unknown): boolean {
-  if (err instanceof ApiHttpError) {
-    return (
-      err.code === 'ADMIN_IAM_REQUIRED' ||
-      err.code === 'API_UNAVAILABLE' ||
-      err.status === 404 ||
-      err.status === 405 ||
-      err.status === 502 ||
-      err.status === 503 ||
-      err.status === 504
-    );
-  }
-  return err instanceof TypeError || err instanceof SyntaxError;
-}
-
 function mapFirebaseCreateError(err: unknown): Error {
   const code = (err as { code?: string })?.code;
-  if (code === 'auth/email-already-in-use') {
-    return new Error('اسم المستخدم مسجّل مسبقاً في النظام. اختر اسم مستخدم آخر.');
-  }
   if (code === 'auth/weak-password') {
     return new Error('كلمة المرور ضعيفة، يجب أن تكون 6 أحرف على الأقل.');
   }
   if (code === 'auth/operation-not-allowed') {
     return new Error('تسجيل الدخول بالبريد وكلمة المرور غير مفعّل في Firebase Authentication.');
   }
+  if (code === 'auth/too-many-requests') {
+    return new Error('تم تجاوز عدد المحاولات المسموح مؤقتاً. انتظر دقيقة ثم أعد المحاولة.');
+  }
   if (err instanceof Error) return err;
-  return new Error('تعذر إنشاء الحساب. حاول مرة أخرى.');
+  return new Error('تعذر حفظ بيانات الدخول. حاول مرة أخرى.');
 }
 
 export class CurrentPasswordRequiredError extends Error {
   readonly code = 'CURRENT_PASSWORD_REQUIRED';
 
-  constructor(message = 'أدخل كلمة المرور الحالية للحساب لتأكيد تغيير كلمة المرور.') {
+  constructor(message = 'أدخل كلمة المرور الحالية للحساب.') {
     super(message);
     this.name = 'CurrentPasswordRequiredError';
   }
 }
 
-async function updateOtherUserPasswordViaSecondaryAuth(
-  target: UserProfile,
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
-  const loginEmail = (target.email || `${target.username}@users.erizq.sa`).trim().toLowerCase();
-  const secondaryName = `erizq-pw-update-${Date.now()}`;
-  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
-  const secondaryAuth = getAuth(secondaryApp);
-
-  try {
-    const cred = await signInWithEmailAndPassword(secondaryAuth, loginEmail, currentPassword);
-    if (cred.user.uid !== target.uid) {
-      throw new Error('تعذر التحقق من تطابق حساب المصادقة لهذا الفرع.');
-    }
-    await updatePassword(cred.user, newPassword);
-  } catch (err) {
-    const code = (err as { code?: string })?.code;
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-      throw new Error('كلمة المرور الحالية غير صحيحة. تأكد منها ثم أعد المحاولة.');
-    }
-    if (code === 'auth/user-not-found') {
-      throw new Error('لم يتم العثور على حساب الدخول المرتبط بهذا الفرع في Firebase Authentication.');
-    }
-    if (code === 'auth/too-many-requests') {
-      throw new Error('تم إيقاف المحاولات مؤقتاً بسبب تكرار كلمة مرور خاطئة. انتظر قليلاً ثم أعد المحاولة.');
-    }
-    if (code === 'auth/weak-password') {
-      throw new Error('كلمة المرور الجديدة ضعيفة، يجب أن تكون 6 أحرف على الأقل.');
-    }
-    if (err instanceof Error) throw err;
-    throw new Error('تعذر تحديث كلمة المرور. حاول مرة أخرى.');
-  } finally {
-    try {
-      await signOut(secondaryAuth);
-    } catch {
-      // ignore cleanup error
-    }
-    try {
-      await deleteApp(secondaryApp);
-    } catch {
-      // ignore cleanup error
-    }
-  }
-}
-
-async function provisionOrAdoptSecondaryAuthUser(
+/**
+ * Provisions or cleanly re-adopts a deterministic v2 Firebase Auth credential
+ * (`<username>.<sha256-16>@users.erizq.sa`) via an isolated secondary Firebase Auth app.
+ *
+ * Because every (username, password) pair maps to its own Auth email:
+ * - Creating or recreating a deleted branch username NEVER collides with old Auth records.
+ * - Changing a branch password or username NEVER asks for the old password.
+ * - Reusing an identical (username, password) pair cleanly re-adopts the matching Auth UID.
+ */
+async function provisionBranchAuthCredential(
   username: string,
   password: string,
-): Promise<string> {
-  const internalEmail = `${username}@users.erizq.sa`;
-  const secondaryName = `erizq-provision-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  allowedBranchId?: string,
+): Promise<{ uid: string; email: string }> {
+  const v2Email = await computeBranchAuthEmail(username, password);
+  const secondaryName = `erizq-branch-auth-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const secondaryApp = initializeApp(firebaseConfig, secondaryName);
   const secondaryAuth = getAuth(secondaryApp);
 
   try {
     try {
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, internalEmail, password);
-      return cred.user.uid;
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, v2Email, password);
+      return { uid: cred.user.uid, email: v2Email };
     } catch (createErr) {
       const code = (createErr as { code?: string })?.code;
       if (code !== 'auth/email-already-in-use') {
         throw mapFirebaseCreateError(createErr);
       }
 
-      // Username is free in Firestore usernames/, so Auth entry may be an orphan from a prior client-side delete.
-      // Try signing in with the provided password to safely re-adopt the orphaned Auth UID.
-      try {
-        const signInCred = await signInWithEmailAndPassword(secondaryAuth, internalEmail, password);
-        const existingProfile = await getDoc(doc(db, 'users', signInCred.user.uid));
-        if (existingProfile.exists()) {
-          throw new Error('اسم المستخدم مسجّل مسبقاً لحساب آخر في النظام.');
+      // Same (username, password) pair existed previously — re-adopt it cleanly
+      const signInCred = await signInWithEmailAndPassword(secondaryAuth, v2Email, password);
+      const existingProfile = await getDoc(doc(db, 'users', signInCred.user.uid));
+      if (existingProfile.exists()) {
+        const data = existingProfile.data() as Partial<UserProfile>;
+        const sameBranchNonAdmin =
+          Boolean(allowedBranchId) && data.role !== 'admin' && data.branchId === allowedBranchId;
+        if (!sameBranchNonAdmin) {
+          throw new Error('هذا اليوزر مستخدم حالياً لفرع آخر في النظام.');
         }
-        return signInCred.user.uid;
-      } catch (adoptErr) {
-        if (adoptErr instanceof Error && adoptErr.message.includes('مسجّل مسبقاً')) {
-          throw adoptErr;
-        }
-        throw new Error(
-          `اليوزر (${username.toUpperCase()}) مسجّل مسبقاً في Firebase Authentication بكلمة مرور مختلفة. أدخل نفس كلمة المرور السابقة لـ ${username.toUpperCase()} لإعادة ربطه، أو احذفه من Firebase Console ← Authentication ← Users (${internalEmail}) ثم أعد المحاولة.`,
-        );
       }
+      return { uid: signInCred.user.uid, email: v2Email };
     }
   } finally {
     try {
@@ -197,112 +256,92 @@ async function provisionOrAdoptSecondaryAuthUser(
   }
 }
 
-/**
- * Creates an employee account in Firebase Auth + Firestore on erizq-9de0c.
- * Uses server-side Firebase Admin SDK first (atomic Auth + Firestore + usernames uniqueness),
- * falling back to an isolated secondary Firebase client instance ONLY if server IAM roles
- * are not yet granted or the Express /api server is unavailable (e.g. static hosting).
- */
 export async function createEmployeeAccount(
   input: CreateEmployeeInput,
   actor: UserProfile,
 ): Promise<CreateEmployeeResult> {
-  const username = input.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  const username = normalizeUsername(input.username);
   const fullName = input.fullName.trim().slice(0, 100);
   const password = input.password.trim();
 
-  if (fullName.length < 2) throw new Error('الاسم الكامل يجب أن يكون حرفين على الأقل.');
-  if (username.length < 2) throw new Error('اسم المستخدم يجب أن يحتوي على حرفين إنجليزيين على الأقل.');
+  if (fullName.length < 2) throw new Error('اسم الفرع يجب أن يكون حرفين على الأقل.');
+  if (username.length < 2) throw new Error('اليوزر يجب أن يحتوي على حرفين إنجليزيين على الأقل.');
   if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
   if (input.role !== 'admin' && !input.branchId) {
     throw new Error('يجب تعيين فرع لهذا الحساب.');
   }
 
-  // Authoritative server-side Firebase Admin SDK endpoint
-  try {
-    return await apiPostJson<CreateEmployeeResult>('/api/admin/employees', {
-      fullName,
-      username,
-      password,
-      role: input.role,
-      branchId: input.branchId,
-      branchName: input.branchName,
-    });
-  } catch (err) {
-    if (!shouldFallbackToClient(err)) {
-      throw err;
-    }
-  }
+  const branchId = input.role === 'admin' ? '' : input.branchId;
+  const branchName = input.role === 'admin' ? 'الإدارة العامة' : input.branchName;
 
-  // Fallback only when server IAM roles are not yet granted
   try {
-    const existingUsernameSnap = await getDoc(doc(db, 'usernames', username));
-    if (existingUsernameSnap.exists()) {
-      throw new Error('اسم المستخدم مسجّل مسبقاً. يرجى اختيار اسم آخر.');
-    }
+    await claimOrVerifyUsernameSlot(username, undefined, branchId || undefined);
   } catch (err) {
-    if (err instanceof Error && err.message.includes('مسجّل مسبقاً')) {
+    if (err instanceof Error && err.message.includes('مستخدم')) {
       throw err;
     }
     handleFirestoreError(err, OperationType.GET, `usernames/${username}`);
   }
 
-  const internalEmail = `${username}@users.erizq.sa`;
-  const newUid = await provisionOrAdoptSecondaryAuthUser(username, password);
+  const { uid: newUid, email: authEmail } = await provisionBranchAuthCredential(
+    username,
+    password,
+    branchId || undefined,
+  );
 
   try {
-    await setDoc(doc(db, 'users', newUid), {
-      uid: newUid,
+    await upsertUserDoc(newUid, {
       fullName,
       username,
-      email: internalEmail,
-      branchId: input.role === 'admin' ? '' : input.branchId,
-      branchName: input.role === 'admin' ? 'الإدارة العامة' : input.branchName,
+      email: authEmail,
+      branchId,
+      branchName,
       role: input.role,
-      accountStatus: 'active' as AccountStatus,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      accountStatus: 'active',
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `users/${newUid}`);
   }
 
   try {
-    await setDoc(doc(db, 'usernames', username), {
-      username,
-      uid: newUid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await upsertUsernameMapping(username, newUid);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `usernames/${username}`);
   }
 
   if (input.role === 'admin') {
     try {
-      await setDoc(doc(db, 'admins', newUid), {
-        uid: newUid,
-        email: internalEmail,
-        createdAt: serverTimestamp(),
-      });
+      const adminRef = doc(db, 'admins', newUid);
+      const adminSnap = await getDoc(adminRef);
+      if (!adminSnap.exists()) {
+        await setDoc(adminRef, {
+          uid: newUid,
+          email: authEmail,
+          createdAt: serverTimestamp(),
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `admins/${newUid}`);
     }
   }
 
-  await createAuditLog({
-    action: 'employee_created',
-    actorId: actor.uid,
-    actorName: actor.fullName,
-    branchId: input.branchId,
-    branchName: input.branchName,
-    newValues: { fullName, username, role: input.role, branchName: input.branchName },
-    reason: 'إنشاء حساب موظف باسم مستخدم وكلمة مرور',
-  });
+  try {
+    await createAuditLog({
+      action: 'employee_created',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId,
+      branchName,
+      newValues: { fullName, username, role: input.role, branchName },
+      reason: 'إنشاء حساب دخول للفرع',
+    });
+  } catch {
+    // non-blocking audit log
+  }
 
   return {
     uid: newUid,
-    message: `تم إنشاء حساب الموظف بنجاح. يمكنه الآن تسجيل الدخول باسم المستخدم (${username}) وكلمة المرور المحددة.`,
+    message: `تم إنشاء حساب دخول الفرع بنجاح (${username.toUpperCase()}).`,
   };
 }
 
@@ -326,50 +365,27 @@ export async function updateEmployeeProfile(
   updates: UpdateEmployeeInput,
   actor: UserProfile,
 ): Promise<UpdateEmployeeResult> {
-  const cleanUsername = updates.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  const cleanUsername = normalizeUsername(updates.username);
   const cleanName = updates.fullName.trim().slice(0, 100);
   const cleanNewPassword = (updates.newPassword || '').trim();
-  const cleanCurrentPassword = (updates.currentPassword || '').trim();
   const nextBranchId = updates.role === 'admin' ? '' : updates.branchId;
   const nextBranchName = updates.role === 'admin' ? 'الإدارة العامة' : updates.branchName;
 
   if (cleanName.length < 2) {
-    throw new Error('الاسم الكامل يجب أن يكون حرفين على الأقل.');
+    throw new Error('اسم الفرع يجب أن يكون حرفين على الأقل.');
   }
   if (cleanUsername.length < 2) {
-    throw new Error('اسم المستخدم يجب أن يحتوي على حرفين إنجليزيين على الأقل.');
+    throw new Error('اليوزر يجب أن يحتوي على حرفين إنجليزيين على الأقل.');
   }
   if (cleanNewPassword && (cleanNewPassword.length < 6 || cleanNewPassword.length > 128)) {
     throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
   }
 
-  // 1) Authoritative server-side Firebase Admin SDK endpoint (updates Auth email/password/disabled + Firestore atomically)
-  try {
-    const res = await apiPatchJson<{ ok: boolean; uid?: string }>(
-      `/api/admin/employees/${encodeURIComponent(target.uid)}`,
-      {
-        fullName: cleanName,
-        username: cleanUsername,
-        role: updates.role,
-        branchId: nextBranchId,
-        branchName: nextBranchName,
-        accountStatus: updates.accountStatus,
-        ...(cleanNewPassword ? { newPassword: cleanNewPassword } : {}),
-      },
-    );
-    return { uid: res.uid || target.uid };
-  } catch (err) {
-    if (!shouldFallbackToClient(err)) {
-      throw err;
-    }
-  }
-
-  // 2) Client fallback when server Admin SDK IAM is not granted
   const usernameChanged = cleanUsername !== target.username;
   const passwordChanged = cleanNewPassword.length > 0;
   const isSelf = target.uid === actor.uid;
 
-  // 2A) Self password change directly via Firebase Client Auth
+  // 1) Admin updating own password directly
   if (isSelf && passwordChanged) {
     if (!auth.currentUser) {
       throw new Error('يرجى تسجيل الدخول مجدداً لتحديث كلمة المرور.');
@@ -385,56 +401,53 @@ export async function updateEmployeeProfile(
     }
   }
 
-  // 2B) Branch/other user: Rotating username + password creates a fresh Firebase Auth credential,
-  // preserves the exact branchId/reports linkage, and revokes the old Firestore profile immediately.
-  if (!isSelf && usernameChanged) {
+  // 2) Branch account credential change (username and/or password) — instant rotation, zero old password needed!
+  if (!isSelf && (usernameChanged || passwordChanged)) {
     if (!passwordChanged) {
-      throw new Error(
-        'عند تغيير اسم المستخدم يرجى إدخال كلمة المرور الجديدة أيضاً لتفعيل بيانات الدخول الجديدة مباشرة.',
-      );
+      throw new Error('أدخل كلمة المرور لتفعيل اليوزر الجديد مباشرة.');
     }
 
-    const existingUsernameSnap = await getDoc(doc(db, 'usernames', cleanUsername));
-    if (existingUsernameSnap.exists() && existingUsernameSnap.data()?.uid !== target.uid) {
-      throw new Error('اسم المستخدم الجديد مسجّل مسبقاً. اختر اسم مستخدم آخر.');
-    }
+    await claimOrVerifyUsernameSlot(
+      cleanUsername,
+      target.uid,
+      updates.role === 'admin' ? undefined : nextBranchId || undefined,
+    );
 
-    const newInternalEmail = `${cleanUsername}@users.erizq.sa`;
-    const newUid = await provisionOrAdoptSecondaryAuthUser(cleanUsername, cleanNewPassword);
+    const { uid: newUid, email: newAuthEmail } = await provisionBranchAuthCredential(
+      cleanUsername,
+      cleanNewPassword,
+      updates.role === 'admin' ? undefined : nextBranchId || undefined,
+    );
 
     try {
-      await setDoc(doc(db, 'users', newUid), {
-        uid: newUid,
+      await upsertUserDoc(newUid, {
         fullName: cleanName,
         username: cleanUsername,
-        email: newInternalEmail,
+        email: newAuthEmail,
         branchId: nextBranchId,
         branchName: nextBranchName,
         role: updates.role,
         accountStatus: updates.accountStatus,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
 
-      await setDoc(doc(db, 'usernames', cleanUsername), {
-        username: cleanUsername,
-        uid: newUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await upsertUsernameMapping(cleanUsername, newUid);
 
       if (updates.role === 'admin') {
-        await setDoc(doc(db, 'admins', newUid), {
-          uid: newUid,
-          email: newInternalEmail,
-          createdAt: serverTimestamp(),
-        });
+        const adminRef = doc(db, 'admins', newUid);
+        const existingAdmin = await getDoc(adminRef);
+        if (!existingAdmin.exists()) {
+          await setDoc(adminRef, {
+            uid: newUid,
+            email: newAuthEmail,
+            createdAt: serverTimestamp(),
+          });
+        }
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `users/${newUid}`);
     }
 
-    // Re-link branch manager pointers from oldUid -> newUid
+    // Point branch document(s) to the new credential UID
     try {
       const managedBranches = await getDocs(
         query(collection(db, 'branches'), where('managerId', '==', target.uid)),
@@ -463,22 +476,24 @@ export async function updateEmployeeProfile(
       // non-blocking branch manager sync
     }
 
-    // Remove old Firestore profile & username mapping so old credentials can no longer access ERIZQ
-    try {
-      await deleteDoc(doc(db, 'users', target.uid));
-    } catch {
-      // non-blocking cleanup
-    }
-    if (target.username) {
+    // Revoke old credential immediately by removing old Firestore profile & username mapping
+    if (newUid !== target.uid) {
       try {
-        await deleteDoc(doc(db, 'usernames', target.username));
+        await deleteDoc(doc(db, 'users', target.uid));
       } catch {
         // non-blocking cleanup
       }
+      if (target.role === 'admin') {
+        try {
+          await deleteDoc(doc(db, 'admins', target.uid));
+        } catch {
+          // non-blocking cleanup
+        }
+      }
     }
-    if (target.role === 'admin') {
+    if (target.username && target.username !== cleanUsername) {
       try {
-        await deleteDoc(doc(db, 'admins', target.uid));
+        await deleteDoc(doc(db, 'usernames', target.username));
       } catch {
         // non-blocking cleanup
       }
@@ -494,17 +509,15 @@ export async function updateEmployeeProfile(
         previousValues: {
           fullName: target.fullName,
           username: target.username,
-          role: target.role,
           branchName: target.branchName,
         },
         newValues: {
           fullName: cleanName,
           username: cleanUsername,
-          role: updates.role,
           branchName: nextBranchName,
           passwordChanged: true,
         },
-        reason: 'تغيير اسم المستخدم وكلمة المرور وتحديث بيانات الدخول',
+        reason: 'تحديث يوزر وكلمة مرور الفرع',
       });
     } catch {
       // non-blocking audit log
@@ -513,17 +526,7 @@ export async function updateEmployeeProfile(
     return { uid: newUid };
   }
 
-  // 2C) Other user: Same username + password-only change via isolated secondary Firebase Auth
-  if (!isSelf && passwordChanged && !usernameChanged) {
-    if (!cleanCurrentPassword) {
-      throw new CurrentPasswordRequiredError(
-        `أدخل كلمة المرور الحالية لحساب (${target.username.toUpperCase()}) لتأكيد تغيير كلمة المرور.`,
-      );
-    }
-    await updateOtherUserPasswordViaSecondaryAuth(target, cleanCurrentPassword, cleanNewPassword);
-  }
-
-  // 2D) Standard profile/role/branch/status update (no Auth credential change)
+  // 3) Metadata/status-only update (same username & password untouched)
   const path = `users/${target.uid}`;
   try {
     await updateDoc(doc(db, 'users', target.uid), {
@@ -535,55 +538,33 @@ export async function updateEmployeeProfile(
       accountStatus: updates.accountStatus,
       updatedAt: serverTimestamp(),
     });
-
-    if (updates.role === 'admin' && target.role !== 'admin') {
-      await setDoc(doc(db, 'admins', target.uid), {
-        uid: target.uid,
-        email: target.email,
-        createdAt: serverTimestamp(),
-      });
-    } else if (updates.role !== 'admin' && target.role === 'admin' && !isSelf) {
-      await deleteDoc(doc(db, 'admins', target.uid));
-    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 
-  const action =
-    updates.role !== target.role
-      ? 'role_changed'
-      : updates.accountStatus !== target.accountStatus
-        ? 'employee_status_changed'
-        : 'employee_updated';
-
   try {
     await createAuditLog({
-      action,
+      action: updates.accountStatus !== target.accountStatus ? 'employee_status_changed' : 'employee_updated',
       actorId: actor.uid,
       actorName: actor.fullName,
       branchId: nextBranchId,
       branchName: nextBranchName,
       previousValues: {
         fullName: target.fullName,
-        role: target.role,
         branchName: target.branchName,
         accountStatus: target.accountStatus,
       },
       newValues: {
         fullName: cleanName,
-        role: updates.role,
         branchName: nextBranchName,
         accountStatus: updates.accountStatus,
-        ...(passwordChanged ? { passwordChanged: true } : {}),
       },
       reason:
-        action === 'role_changed'
-          ? `تغيير الدور من ${target.role} إلى ${updates.role}`
-          : action === 'employee_status_changed'
-            ? updates.accountStatus === 'active'
-              ? 'إعادة تفعيل حساب الموظف'
-              : 'تعطيل حساب الموظف'
-            : 'تحديث بيانات الموظف والفرع',
+        updates.accountStatus !== target.accountStatus
+          ? updates.accountStatus === 'active'
+            ? 'إعادة تفعيل حساب الفرع'
+            : 'إيقاف حساب الفرع'
+          : 'تحديث بيانات حساب الفرع',
     });
   } catch {
     // non-blocking
@@ -595,25 +576,11 @@ export async function updateEmployeeProfile(
 export async function resetEmployeePassword(
   target: UserProfile,
   newPassword: string,
-  currentPassword?: string,
+  _currentPassword?: string,
 ): Promise<void> {
   const cleanNewPassword = newPassword.trim();
-  const cleanCurrentPassword = (currentPassword || '').trim();
-
   if (cleanNewPassword.length < 6 || cleanNewPassword.length > 128) {
     throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
-  }
-
-  try {
-    await apiPostJson<{ ok: boolean }>(
-      `/api/admin/employees/${encodeURIComponent(target.uid)}/reset-password`,
-      { newPassword: cleanNewPassword },
-    );
-    return;
-  } catch (err) {
-    if (!shouldFallbackToClient(err)) {
-      throw err;
-    }
   }
 
   if (auth.currentUser && target.uid === auth.currentUser.uid) {
@@ -629,13 +596,32 @@ export async function resetEmployeePassword(
     }
   }
 
-  if (!cleanCurrentPassword) {
-    throw new CurrentPasswordRequiredError(
-      `أدخل كلمة المرور الحالية لحساب (${target.username.toUpperCase()}) لتأكيد التغيير.`,
-    );
-  }
+  const actor: UserProfile = {
+    uid: auth.currentUser?.uid || target.uid,
+    fullName: auth.currentUser?.displayName || 'مدير النظام',
+    username: 'admin',
+    email: auth.currentUser?.email || '',
+    branchId: '',
+    branchName: 'الإدارة العامة',
+    role: 'admin',
+    accountStatus: 'active',
+    createdAt: target.createdAt,
+    updatedAt: target.updatedAt,
+  };
 
-  await updateOtherUserPasswordViaSecondaryAuth(target, cleanCurrentPassword, cleanNewPassword);
+  await updateEmployeeProfile(
+    target,
+    {
+      fullName: target.fullName,
+      username: target.username,
+      role: target.role,
+      branchId: target.branchId,
+      branchName: target.branchName,
+      accountStatus: target.accountStatus,
+      newPassword: cleanNewPassword,
+    },
+    actor,
+  );
 }
 
 export async function deleteEmployeeAccount(
@@ -646,17 +632,6 @@ export async function deleteEmployeeAccount(
     throw new Error('لا يمكنك حذف حسابك الشخصي.');
   }
 
-  // Try authoritative server-side deletion first (removes Auth + Firestore atomically)
-  try {
-    await apiDeleteJson<{ ok: boolean }>(`/api/admin/employees/${encodeURIComponent(target.uid)}`);
-    return;
-  } catch (err) {
-    if (!shouldFallbackToClient(err)) {
-      throw err;
-    }
-  }
-
-  // Client Firestore fallback (removes Firestore profile + username + admin marker + unlinks branch)
   const userPath = `users/${target.uid}`;
   try {
     await deleteDoc(doc(db, 'users', target.uid));
@@ -711,7 +686,7 @@ export async function deleteEmployeeAccount(
         branchName: target.branchName,
       },
       newValues: { deleted: true },
-      reason: 'حذف حساب مستخدم من لوحة الإدارة',
+      reason: 'حذف حساب دخول الفرع',
     });
   } catch {
     // non-blocking audit log

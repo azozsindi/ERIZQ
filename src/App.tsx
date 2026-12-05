@@ -9,7 +9,6 @@ import { AuditLogPage } from './pages/AuditLog';
 import { BranchManagement } from './pages/BranchManagement';
 import { DailyReports } from './pages/DailyReports';
 import { Dashboard } from './pages/Dashboard';
-import { EmployeeManagement } from './pages/EmployeeManagement';
 import { FinancialAnalysis } from './pages/FinancialAnalysis';
 import { Login } from './pages/Login';
 import { MonthlyReports } from './pages/MonthlyReports';
@@ -89,14 +88,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/employees"
-                  element={
-                    <ProtectedRoute allowedRoles={['admin']}>
-                      <EmployeeManagement />
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/employees" element={<Navigate to="/branches" replace />} />
                 <Route
                   path="/monthly-reports"
                   element={

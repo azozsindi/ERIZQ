@@ -275,7 +275,7 @@ async function renderFallbackReportCanvas(
   const leftEdge = padding + 36;
   c.fillText(`الفترة: ${ctx.dateRangeLabel}`, leftEdge, y + 66);
   c.fillText(`الفرع: ${ctx.branchLabel}`, leftEdge, y + 106);
-  c.fillText(`الإصدار: ${issuedAt} (الرياض)`, leftEdge, y + 146);
+  c.fillText(`الإصدار: ${issuedAt}`, leftEdge, y + 146);
 
   // KPI cards
   y += headerBlockHeight + 28;
@@ -438,7 +438,7 @@ async function renderFallbackReportCanvas(
   c.textAlign = 'right';
   c.fillText('EMAD RIZQ (عماد رزق) — نظام إدارة تقارير المبيعات اليومية', width - padding, y);
   c.textAlign = 'left';
-  c.fillText('العملة: الريال السعودي (SAR) · المنطقة الزمنية: Asia/Riyadh', padding, y);
+  c.fillText('العملة: الريال السعودي (SAR)', padding, y);
 
   return canvas;
 }
@@ -609,7 +609,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
         <div style="text-align:left;font-size:11px;color:#EAE6DF;line-height:1.8;">
           <div><strong>الفترة:</strong> ${escapeHtml(ctx.dateRangeLabel)}</div>
           <div><strong>الفرع:</strong> ${escapeHtml(ctx.branchLabel)}</div>
-          <div><strong>تاريخ الإصدار:</strong> ${escapeHtml(issuedAt)} (الرياض)</div>
+          <div><strong>تاريخ الإصدار:</strong> ${escapeHtml(issuedAt)}</div>
         </div>
       </div>
 
@@ -685,7 +685,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       <!-- Footer -->
       <div style="margin-top:18px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:10px;color:#6E6A63;border-top:1px solid #E6E3DC;padding-top:10px;">
         <div>EMAD RIZQ (عماد رزق) — نظام إدارة تقارير المبيعات اليومية</div>
-        <div>العملة: الريال السعودي (SAR) · المنطقة الزمنية: Asia/Riyadh</div>
+        <div>العملة: الريال السعودي (SAR)</div>
       </div>
     </div>
   `;

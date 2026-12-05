@@ -118,7 +118,7 @@ export function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+          <div>
             <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم النظام</label>
             <input
               type="text"
@@ -126,17 +126,6 @@ export function SettingsPage() {
               value={applicationName}
               onChange={(e) => setApplicationName(e.target.value)}
               className="w-full rounded-lg border border-[#E6E3DC] px-3.5 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#161513]">المنطقة الزمنية الرسمية</label>
-            <input
-              type="text"
-              dir="ltr"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="w-full rounded-lg border border-[#E6E3DC] bg-[#F6F5F2] px-3.5 py-2.5 text-left font-mono text-sm text-[#161513]"
-              readOnly
             />
           </div>
           <div>
@@ -167,7 +156,7 @@ export function SettingsPage() {
                 السماح للموظفين باختيار تواريخ سابقة عند الإرسال
               </span>
               <span className="block text-xs text-[#6E6A63]">
-                في حال التعطيل، يُقصر الإرسال للموظفين على تاريخ اليوم الحالي بتوقيت الرياض فقط.
+                في حال التعطيل، يُقصر الإرسال للموظفين على تاريخ اليوم الحالي فقط.
               </span>
             </div>
           </label>

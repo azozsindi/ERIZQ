@@ -352,7 +352,7 @@ export function SubmitReport() {
             <dd className="mt-1 font-medium text-[#161513]">{formatArabicDate(submittedReport.reportDate)}</dd>
           </div>
           <div className="rounded-lg bg-[#F6F5F2] p-3.5">
-            <dt className="text-xs text-[#6E6A63]">وقت الإرسال (الرياض)</dt>
+            <dt className="text-xs text-[#6E6A63]">وقت الإرسال</dt>
             <dd className="mt-1 font-mono text-xs text-[#161513]">{formatRiyadhDateTime(submittedReport.submittedAt)}</dd>
           </div>
         </dl>
@@ -511,7 +511,7 @@ export function SubmitReport() {
 
             <div>
               <label htmlFor="rep-date" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                تاريخ التقرير (توقيت الرياض)
+                تاريخ التقرير
               </label>
               <div className="relative">
                 <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />

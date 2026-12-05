@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ActiveStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { createBranch, fetchBranchesForUser, updateBranch } from '../services/branchService';
+import { createBranch, deleteBranch, fetchBranchesForUser, updateBranch } from '../services/branchService';
 import {
   createEmployeeAccount,
   CurrentPasswordRequiredError,
@@ -98,16 +98,30 @@ export function EmployeeManagement() {
     return map;
   }, [branches]);
 
+  const branchesWithoutAccount = useMemo(
+    () =>
+      branches.filter(
+        (b) => !accounts.some((a) => a.branchId === b.branchId && a.role !== 'admin'),
+      ),
+    [branches, accounts],
+  );
+
+  const openCreateModalForBranch = (branch: Branch) => {
+    setSelectedCreateBranchId(branch.branchId);
+    setBranchName(branch.branchName);
+    setBranchCode(branch.branchCode);
+    setUsername(branch.branchCode.toLowerCase());
+    setPassword('');
+    setCreateOpen(true);
+  };
+
   const openCreateModal = () => {
-    const unassignedBranch = branches.find(
-      (b) => !accounts.some((a) => a.branchId === b.branchId && a.role !== 'admin'),
-    );
+    const unassignedBranch = branchesWithoutAccount[0];
     if (unassignedBranch) {
-      setSelectedCreateBranchId(unassignedBranch.branchId);
-      setBranchName(unassignedBranch.branchName);
-      setBranchCode(unassignedBranch.branchCode);
-      setUsername(unassignedBranch.branchCode.toLowerCase());
-    } else if (branches.length > 0) {
+      openCreateModalForBranch(unassignedBranch);
+      return;
+    }
+    if (branches.length > 0) {
       setSelectedCreateBranchId(branches[0].branchId);
       setBranchName(branches[0].branchName);
       setBranchCode(branches[0].branchCode);
@@ -170,6 +184,7 @@ export function EmployeeManagement() {
         return;
       }
 
+      let newlyCreatedBranch: Branch | null = null;
       if (!targetBranch) {
         const cleanName = branchName.trim();
         const rawCode = (branchCode.trim() || cleanUsername)
@@ -188,19 +203,32 @@ export function EmployeeManagement() {
           },
           profile,
         );
+        newlyCreatedBranch = targetBranch;
       }
 
-      const res = await createEmployeeAccount(
-        {
-          fullName: targetBranch.branchName,
-          username: cleanUsername,
-          password: cleanPassword,
-          role: 'branch',
-          branchId: targetBranch.branchId,
-          branchName: targetBranch.branchName,
-        },
-        profile,
-      );
+      let res;
+      try {
+        res = await createEmployeeAccount(
+          {
+            fullName: targetBranch.branchName,
+            username: cleanUsername,
+            password: cleanPassword,
+            role: 'branch',
+            branchId: targetBranch.branchId,
+            branchName: targetBranch.branchName,
+          },
+          profile,
+        );
+      } catch (accountErr) {
+        if (newlyCreatedBranch) {
+          try {
+            await deleteBranch(newlyCreatedBranch, profile);
+          } catch {
+            // ignore rollback error
+          }
+        }
+        throw accountErr;
+      }
 
       await updateBranch(
         targetBranch,
@@ -457,6 +485,43 @@ export function EmployeeManagement() {
           </button>
         </div>
       </div>
+
+      {/* Branches without linked login accounts yet */}
+      {!loading && branchesWithoutAccount.length > 0 && (
+        <section className="rounded-2xl border border-[#C6B697]/70 bg-[#FAF7F0] p-4 sm:p-5">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-[#161513]">
+              فروع بدون حساب دخول حتى الآن ({branchesWithoutAccount.length})
+            </h3>
+            <p className="mt-0.5 text-xs text-[#6E6A63]">
+              هذه الفروع مسجّلة في «الفروع والحسابات» لكن لم يُربط لها حساب دخول بعد. اضغط على «إنشاء حساب دخول» لكل فرع لتفعيله.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {branchesWithoutAccount.map((b) => (
+              <div
+                key={b.branchId}
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-white px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-[#161513]">{b.branchName}</p>
+                  <p className="mt-0.5 font-mono text-[11px] font-semibold text-[#8F7748]" dir="ltr">
+                    {b.branchCode}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openCreateModalForBranch(b)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#111111] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#262421]"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>إنشاء حساب دخول</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Accounts List (Mobile Cards + PC Table) */}
       <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white">

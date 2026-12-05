@@ -17,7 +17,6 @@ import {
   MoreHorizontal,
   Settings,
   Shield,
-  Users,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
@@ -38,8 +37,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'لوحة التحكم', shortLabel: 'الرئيسية', icon: LayoutDashboard, roles: ['admin'] },
   { to: '/reports', label: 'التقارير اليومية', shortLabel: 'التقارير', icon: FileText, roles: ['admin'] },
   { to: '/submit-report', label: 'إضافة تقرير', shortLabel: 'تقرير جديد', icon: FilePlus2, roles: ['admin'] },
-  { to: '/branches', label: 'الفروع وحساباتها', shortLabel: 'الفروع', icon: Building2, roles: ['admin'] },
-  { to: '/employees', label: 'حسابات الفروع', shortLabel: 'الحسابات', icon: Users, roles: ['admin'] },
+  { to: '/branches', label: 'الفروع', shortLabel: 'الفروع', icon: Building2, roles: ['admin'] },
   { to: '/monthly-reports', label: 'التقارير الشهرية', shortLabel: 'الشهري', icon: CalendarRange, roles: ['admin'] },
   { to: '/analytics', label: 'التحليل المالي', shortLabel: 'التحليل', icon: BarChart3, roles: ['admin'] },
   { to: '/audit-log', label: 'سجل التدقيق', shortLabel: 'التدقيق', icon: History, roles: ['admin'] },
@@ -57,8 +55,7 @@ const ADMIN_ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'لوحة التحكم التنفيذية',
   '/reports': 'التقارير اليومية',
   '/submit-report': 'إضافة تقرير يومي',
-  '/branches': 'الفروع وحساباتها',
-  '/employees': 'حسابات الفروع',
+  '/branches': 'الفروع',
   '/monthly-reports': 'التقارير الشهرية',
   '/analytics': 'التحليل المالي',
   '/audit-log': 'سجل التدقيق',
@@ -278,7 +275,7 @@ export function AppLayout() {
                 <span className="font-semibold text-[#161513]">{branchPageTitle}</span>
               </div>
               <span className="hidden text-[#6E6A63] sm:inline">
-                {formatArabicDate(getRiyadhTodayIso())} · الرياض
+                {formatArabicDate(getRiyadhTodayIso())}
               </span>
             </div>
           </div>
@@ -489,7 +486,7 @@ export function AppLayout() {
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <span className="hidden text-xs text-[#6E6A63] md:inline">
-              {formatArabicDate(getRiyadhTodayIso())} · توقيت الرياض
+              {formatArabicDate(getRiyadhTodayIso())}
             </span>
 
             {renderNotificationsControl(

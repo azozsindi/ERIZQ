@@ -413,7 +413,7 @@ export function BranchHome() {
           </div>
           <div className="flex items-center gap-2">
             <CalendarDays className="h-3.5 w-3.5 text-[#8F7748]" />
-            <span>التوقيت المعتمد: الرياض (SAR)</span>
+            <span>العملة المعتمدة: الريال السعودي (SAR)</span>
           </div>
         </div>
       )}

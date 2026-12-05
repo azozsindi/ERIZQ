@@ -765,7 +765,7 @@ async function startServer() {
 
       sheet.mergeCells('A2:O2');
       const metaCell = sheet.getCell('A2');
-      metaCell.value = `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار (الرياض): ${getRiyadhTimestampFormatted()}`;
+      metaCell.value = `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار: ${getRiyadhTimestampFormatted()}`;
       metaCell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
       metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F5F2' } };
       metaCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };

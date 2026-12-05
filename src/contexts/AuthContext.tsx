@@ -18,19 +18,18 @@ import {
 import { handleFirestoreError, OperationType, parseArabicError } from '../services/firestoreError';
 import { DEFAULT_SYSTEM_SETTINGS } from '../services/settingsService';
 import { Branch, UserProfile } from '../types/erizq';
+import {
+  computeBranchAuthEmail,
+  INTERNAL_USER_DOMAIN,
+  isInternalUsernameEmail,
+  legacyUsernameToAuthEmail,
+  normalizeUsername,
+} from '../utils/authAlias';
 
-export const INTERNAL_USER_DOMAIN = 'users.erizq.sa';
-
-export function normalizeUsername(username: string): string {
-  return username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60);
-}
+export { INTERNAL_USER_DOMAIN, isInternalUsernameEmail, normalizeUsername };
 
 export function usernameToAuthEmail(username: string): string {
-  return `${normalizeUsername(username)}@${INTERNAL_USER_DOMAIN}`;
-}
-
-export function isInternalUsernameEmail(email?: string | null): boolean {
-  return Boolean(email && email.toLowerCase().endsWith(`@${INTERNAL_USER_DOMAIN}`));
+  return legacyUsernameToAuthEmail(username);
 }
 
 interface AuthContextValue {
@@ -127,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         userSnap = await getDoc(userRef);
       } else {
         setAuthError(
-          'هذا الحساب غير مسجل في قاعدة بيانات نظام ERIZQ. يرجى التواصل مع المدير لإنشاء الحساب وربطه بالفرع.',
+          'اسم المستخدم أو كلمة المرور غير صحيحة، أو تم تحديث بيانات دخول هذا الفرع من قِبل الإدارة.',
         );
         await signOut(auth);
         return;
@@ -221,8 +220,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthError(msg);
       throw new Error(msg);
     }
+
+    const v2Email = await computeBranchAuthEmail(clean, password);
+    const legacyEmail = legacyUsernameToAuthEmail(clean);
+
+    // 1) Try deterministic v2 branch credential first
     try {
-      await signInWithEmailAndPassword(auth, usernameToAuthEmail(clean), password);
+      const cred = await signInWithEmailAndPassword(auth, v2Email, password);
+      const snap = await getDoc(doc(db, 'users', cred.user.uid));
+      if (snap.exists()) {
+        return;
+      }
+      // Credential was revoked/replaced by admin — sign out and try legacy fallback
+      await signOut(auth);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const isNotFoundOrBadCred =
+        code === 'auth/invalid-credential' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/wrong-password';
+      if (!isNotFoundOrBadCred) {
+        const msg = parseArabicError(err);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    }
+
+    // 2) Fallback to legacy <username>@users.erizq.sa (Admin account or un-rotated branch account)
+    try {
+      await signInWithEmailAndPassword(auth, legacyEmail, password);
     } catch (err) {
       const msg = parseArabicError(err);
       setAuthError(msg);
