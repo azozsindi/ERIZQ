@@ -218,7 +218,7 @@ service cloud.firestore {
         data.action in [
           'report_created', 'report_amended', 'report_deleted', 'amendment_requested',
           'amendment_approved', 'amendment_rejected',
-          'branch_created', 'branch_updated', 'branch_status_changed',
+          'branch_created', 'branch_updated', 'branch_deleted', 'branch_status_changed',
           'employee_created', 'employee_updated', 'employee_deleted', 'employee_status_changed',
           'role_changed', 'settings_updated'
         ] &&
@@ -373,7 +373,7 @@ service cloud.firestore {
           'branchName', 'branchCode', 'location', 'managerId', 'managerName', 'status', 'operatingDays', 'updatedAt'
         ]);
 
-      allow delete: if false;
+      allow delete: if isValidId(branchId) && isAdmin();
     }
 
     // Daily Sales Reports (Deterministic key: branchId_reportDate prevents duplicates)

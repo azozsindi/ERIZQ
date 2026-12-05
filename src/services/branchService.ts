@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -211,4 +212,34 @@ export async function toggleBranchStatus(branch: Branch, actor: UserProfile): Pr
     },
     actor,
   );
+}
+
+export async function deleteBranch(branch: Branch, actor: UserProfile): Promise<void> {
+  const path = `branches/${branch.branchId}`;
+  try {
+    await deleteDoc(doc(db, 'branches', branch.branchId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+
+  try {
+    await createAuditLog({
+      action: 'branch_deleted',
+      actorId: actor.uid,
+      actorName: actor.fullName,
+      branchId: branch.branchId,
+      branchName: branch.branchName,
+      previousValues: {
+        branchName: branch.branchName,
+        branchCode: branch.branchCode,
+        location: branch.location,
+        managerName: branch.managerName,
+        status: branch.status,
+      },
+      newValues: { deleted: true },
+      reason: 'حذف الفرع من لوحة إدارة الفروع',
+    });
+  } catch {
+    // non-blocking audit log
+  }
 }

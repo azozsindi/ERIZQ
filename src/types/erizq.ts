@@ -14,6 +14,7 @@ export type AuditAction =
   | 'amendment_rejected'
   | 'branch_created'
   | 'branch_updated'
+  | 'branch_deleted'
   | 'branch_status_changed'
   | 'employee_created'
   | 'employee_updated'

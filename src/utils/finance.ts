@@ -184,6 +184,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   amendment_rejected: 'رفض طلب تعديل',
   branch_created: 'إضافة فرع جديد',
   branch_updated: 'تحديث بيانات فرع',
+  branch_deleted: 'حذف فرع',
   branch_status_changed: 'تغيير حالة فرع',
   employee_created: 'إضافة حساب موظف',
   employee_updated: 'تحديث بيانات موظف',

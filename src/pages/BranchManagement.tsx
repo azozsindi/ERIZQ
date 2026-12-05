@@ -4,7 +4,6 @@ import {
   Building2,
   CheckCircle2,
   Copy,
-  Edit3,
   ExternalLink,
   Eye,
   EyeOff,
@@ -12,6 +11,7 @@ import {
   Lock,
   Plus,
   Power,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   createBranch,
+  deleteBranch,
   fetchBranchesForUser,
   toggleBranchStatus,
   updateBranch,
@@ -28,6 +29,7 @@ import {
 import {
   createEmployeeAccount,
   CurrentPasswordRequiredError,
+  deleteEmployeeAccount,
   fetchAllEmployees,
   isUsernameTaken,
   updateEmployeeProfile,
@@ -58,6 +60,7 @@ export function BranchManagement() {
   const [saving, setSaving] = useState(false);
   const [syncingOfficial, setSyncingOfficial] = useState(false);
   const [toggleTarget, setToggleTarget] = useState<Branch | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Branch | null>(null);
 
   // Branch & user form fields
   const [branchName, setBranchName] = useState('');
@@ -561,6 +564,36 @@ export function BranchManagement() {
     }
   };
 
+  const handleConfirmDeleteBranch = async () => {
+    if (!deleteTarget || !profile || saving) return;
+    setSaving(true);
+    try {
+      const linkedUsers = employees.filter(
+        (u) => u.branchId === deleteTarget.branchId && u.role !== 'admin',
+      );
+      for (const linkedUser of linkedUsers) {
+        try {
+          await deleteEmployeeAccount(linkedUser, profile);
+        } catch {
+          // non-blocking user cleanup
+        }
+      }
+
+      await deleteBranch(deleteTarget, profile);
+      notify(
+        'success',
+        `تم حذف فرع "${deleteTarget.branchName}" بنجاح`,
+        'تم حذف الفرع وحساب الدخول المرتبط به مع الاحتفاظ بالتقارير التاريخية.',
+      );
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      notify('error', 'تعذر حذف الفرع', parseArabicError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const copyBranchPortalLink = async () => {
     const url = `${window.location.origin}/branch`;
     try {
@@ -723,32 +756,30 @@ export function BranchManagement() {
                     <button
                       type="button"
                       onClick={() => openEditModal(branch)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 py-1.5 font-medium text-[#161513] hover:bg-[#F6F5F2]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#C6B697]/70 bg-[#FAF7F0] px-2.5 py-1.5 font-semibold text-[#8F7748] hover:bg-[#EFE8D8]"
                     >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      <span>تعديل</span>
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>اليوزر والباسورد</span>
                     </button>
-                    {linkedUser && (
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(branch)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#C6B697]/70 bg-[#FAF7F0] px-2.5 py-1.5 font-semibold text-[#8F7748] hover:bg-[#EFE8D8]"
-                      >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        <span>اليوزر والباسورد</span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => setToggleTarget(branch)}
                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium ${
                         branch.status === 'active'
-                          ? 'border-[#B91C1C]/30 text-[#B91C1C] hover:bg-[#B91C1C]/5'
+                          ? 'border-[#B45309]/30 text-[#B45309] hover:bg-[#B45309]/5'
                           : 'border-[#15803D]/30 text-[#15803D] hover:bg-[#15803D]/5'
                       }`}
                     >
                       <Power className="h-3.5 w-3.5" />
                       <span>{branch.status === 'active' ? 'إيقاف' : 'تفعيل'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(branch)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#B91C1C]/30 bg-[#B91C1C]/5 px-2.5 py-1.5 font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>حذف</span>
                     </button>
                   </div>
 
@@ -1095,6 +1126,21 @@ export function BranchManagement() {
         loading={saving}
         onConfirm={() => void handleConfirmToggle()}
         onCancel={() => setToggleTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="تأكيد حذف الفرع نهائياً"
+        description={
+          deleteTarget
+            ? `هل أنت متأكد من حذف فرع "${deleteTarget.branchName}" (${deleteTarget.branchCode})؟ سيتم حذف الفرع وحساب الدخول المرتبط به نهائياً مع الاحتفاظ بالتقارير السابقة.`
+            : ''
+        }
+        confirmLabel="حذف الفرع نهائياً"
+        variant="danger"
+        loading={saving}
+        onConfirm={() => void handleConfirmDeleteBranch()}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );
