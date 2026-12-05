@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpLeft,
+  BellRing,
   Building2,
   Calendar,
   Download,
@@ -29,7 +30,17 @@ import { useToast } from '../contexts/ToastContext';
 import { BranchHome } from './BranchHome';
 import { fetchBranchesForUser } from '../services/branchService';
 import { exportReportsToExcel, printReportsAsPdf } from '../services/exportService';
+import {
+  FeatureSettings,
+  fetchFeatureSettings,
+  readLocalFeatureSettings,
+  subscribeFeatureSettings,
+} from '../services/featureSettingsService';
 import { parseArabicError } from '../services/firestoreError';
+import {
+  checkAndNotifyMissingBranchReports,
+  formatAlertHourArabic,
+} from '../services/missingReportAlertService';
 import { fetchReportsForUser } from '../services/reportService';
 import { fetchMonthlyTargets, getMonthProgressInfo } from '../services/targetService';
 import { Branch, DailyReport } from '../types/erizq';
@@ -76,6 +87,50 @@ function AdminDashboard() {
   // Missing report detection state
   const [checkDate, setCheckDate] = useState(todayIso);
   const [missingFilter, setMissingFilter] = useState<MissingFilter>('all');
+  const [featureSettings, setFeatureSettings] = useState<FeatureSettings>(() =>
+    readLocalFeatureSettings(),
+  );
+  const [sendingMissingAlert, setSendingMissingAlert] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeFeatureSettings((next) => setFeatureSettings(next));
+    if (profile?.role === 'admin') {
+      fetchFeatureSettings(profile)
+        .then((loaded) => setFeatureSettings(loaded))
+        .catch(() => {});
+    }
+    return unsub;
+  }, [profile?.uid, profile?.role]);
+
+  const handleRunMissingAlertForCheckDate = async () => {
+    if (!profile || sendingMissingAlert) return;
+    setSendingMissingAlert(true);
+    try {
+      const res = await checkAndNotifyMissingBranchReports(profile, featureSettings, {
+        force: true,
+        overrideDate: checkDate,
+      });
+      if (res.missingBranches.length === 0) {
+        notify('success', 'جميع الفروع النشطة أرسلت تقاريرها', `تاريخ ${formatArabicDate(checkDate)}`);
+      } else if (res.createdCount > 0) {
+        notify(
+          'warning',
+          `تم إرسال ${res.createdCount} تنبيه للأدمن`,
+          `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+        );
+      } else {
+        notify(
+          'info',
+          `تم تسجيل تنبيهات المتأخرين مسبقاً (${res.missingBranches.length} فرع)`,
+          `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+        );
+      }
+    } catch (err) {
+      notify('error', 'تعذر إرسال تنبيه الفروع المتأخرة', parseArabicError(err));
+    } finally {
+      setSendingMissingAlert(false);
+    }
+  };
 
   const loadData = async () => {
     if (!profile) return;
@@ -844,6 +899,30 @@ function AdminDashboard() {
                 </tbody>
               </table>
             )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 text-[11px]">
+            <span className="text-[#6E6A63]">
+              {featureSettings.dailyMissingAlertEnabled
+                ? `التنبيه التلقائي للأدمن مفعّل يومياً الساعة ${formatAlertHourArabic(featureSettings.dailyMissingAlertHour)}`
+                : 'التنبيه التلقائي اليومي موقوف من الإعدادات'}
+            </span>
+            <div className="flex items-center gap-2">
+              {missingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleRunMissingAlertForCheckDate()}
+                  disabled={sendingMissingAlert}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DFD8CA] bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#8F7748] transition-colors hover:bg-[#F3ECE0] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <BellRing className="h-3 w-3" />
+                  <span>{sendingMissingAlert ? 'جاري التنبيه...' : 'إرسال تنبيه الآن'}</span>
+                </button>
+              )}
+              <Link to="/settings" className="font-semibold text-[#111111] hover:underline whitespace-nowrap">
+                ضبط التنبيه
+              </Link>
+            </div>
           </div>
         </div>
 

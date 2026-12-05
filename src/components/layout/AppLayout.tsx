@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
+  ReceiptText,
   Settings,
   Shield,
   Volume2,
@@ -27,6 +28,13 @@ import { BrandLogo } from '../common/BrandLogo';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import {
+  FeatureSettings,
+  fetchFeatureSettings,
+  readLocalFeatureSettings,
+  subscribeFeatureSettings,
+} from '../../services/featureSettingsService';
+import { checkAndNotifyMissingBranchReports } from '../../services/missingReportAlertService';
 import {
   markAllNotificationsRead,
   markNotificationRead,
@@ -71,12 +79,21 @@ const BRANCH_NAV_ITEMS: NavItem[] = [
   { to: '/monthly-reports', label: 'الملخص الشهري', shortLabel: 'الشهري', icon: CalendarRange, roles: ['branch'] },
 ];
 
+const VAT_NAV_ITEM: NavItem = {
+  to: '/vat-report',
+  label: 'تقرير الضريبة VAT',
+  shortLabel: 'الضريبة',
+  icon: ReceiptText,
+  roles: ['admin'],
+};
+
 const ADMIN_ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'لوحة التحكم التنفيذية',
   '/reports': 'التقارير اليومية',
   '/submit-report': 'إضافة تقرير يومي',
   '/branches': 'الفروع',
   '/monthly-reports': 'التقارير الشهرية',
+  '/vat-report': 'تقرير ضريبة القيمة المضافة (VAT)',
   '/analytics': 'التحليل المالي',
   '/audit-log': 'سجل التدقيق',
   '/settings': 'الإعدادات',
@@ -105,10 +122,55 @@ export function AppLayout() {
     getDeviceNotificationPermission(),
   );
   const [bellRinging, setBellRinging] = useState(false);
+  const [featureSettings, setFeatureSettings] = useState<FeatureSettings>(() =>
+    readLocalFeatureSettings(),
+  );
 
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const hasInitialSnapshotRef = useRef(false);
   const soundEnabledRef = useRef(soundEnabled);
+  const featureSettingsRef = useRef(featureSettings);
+
+  useEffect(() => {
+    featureSettingsRef.current = featureSettings;
+  }, [featureSettings]);
+
+  useEffect(() => {
+    const unsub = subscribeFeatureSettings((next) => setFeatureSettings(next));
+    if (profile?.role === 'admin') {
+      fetchFeatureSettings(profile)
+        .then((loaded) => setFeatureSettings(loaded))
+        .catch(() => {});
+    }
+    return unsub;
+  }, [profile?.uid, profile?.role]);
+
+  // Admin-only daily missing branch report check (default 07:00 AM Riyadh time).
+  // Branches NEVER execute this check, and alerts are written exclusively to recipientId: 'admins'.
+  useEffect(() => {
+    if (!profile || profile.role !== 'admin') return;
+    if (!featureSettings.dailyMissingAlertEnabled) return;
+
+    const runCheck = () => {
+      void checkAndNotifyMissingBranchReports(profile, featureSettingsRef.current).catch(() => {});
+    };
+
+    // Check shortly after mount so live onSnapshot listener is already attached to play chime + toast
+    const initialTimer = window.setTimeout(runCheck, 1800);
+    // Re-check clock once per minute (zero Firestore reads before scheduled hour or after today's check)
+    const intervalId = window.setInterval(runCheck, 60 * 1000);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [
+    profile?.uid,
+    profile?.role,
+    featureSettings.dailyMissingAlertEnabled,
+    featureSettings.dailyMissingAlertHour,
+    featureSettings.dailyMissingAlertTarget,
+  ]);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -557,7 +619,14 @@ export function AppLayout() {
 
       {/* Full Admin Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {ADMIN_NAV_ITEMS.map((item) => {
+        {(featureSettings.vatEnabled
+          ? [
+              ...ADMIN_NAV_ITEMS.slice(0, 5),
+              VAT_NAV_ITEM,
+              ...ADMIN_NAV_ITEMS.slice(5),
+            ]
+          : ADMIN_NAV_ITEMS
+        ).map((item) => {
           const Icon = item.icon;
           return (
             <NavLink

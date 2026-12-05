@@ -1,23 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { Save, ShieldCheck } from 'lucide-react';
+import { BellRing, ReceiptText, Save, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import {
+  DEFAULT_FEATURE_SETTINGS,
+  FeatureSettings,
+  fetchFeatureSettings,
+  MissingAlertTargetDay,
+  readLocalFeatureSettings,
+  saveFeatureSettings,
+} from '../services/featureSettingsService';
 import { parseArabicError } from '../services/firestoreError';
+import {
+  checkAndNotifyMissingBranchReports,
+  formatAlertHourArabic,
+} from '../services/missingReportAlertService';
 import {
   DEFAULT_SYSTEM_SETTINGS,
   fetchSystemSettings,
   saveSystemSettings,
 } from '../services/settingsService';
 import { SystemSettings } from '../types/erizq';
-import { ARABIC_WEEKDAYS, formatRiyadhDateTime } from '../utils/finance';
+import { ARABIC_WEEKDAYS, formatArabicDate, formatRiyadhDateTime } from '../utils/finance';
+
+const ALERT_HOURS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 23];
 
 export function SettingsPage() {
   const { profile } = useAuth();
   const { notify } = useToast();
 
   const [existing, setExisting] = useState<SystemSettings | null>(null);
+  const [existingFeatureSettings, setExistingFeatureSettings] = useState<FeatureSettings>(() =>
+    readLocalFeatureSettings(),
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [checkingMissing, setCheckingMissing] = useState(false);
 
   const [applicationName, setApplicationName] = useState(DEFAULT_SYSTEM_SETTINGS.applicationName);
   const [timezone, setTimezone] = useState(DEFAULT_SYSTEM_SETTINGS.timezone);
@@ -36,9 +54,26 @@ export function SettingsPage() {
     DEFAULT_SYSTEM_SETTINGS.defaultOperatingDays,
   );
 
+  // Optional VAT 15% & Daily 7:00 AM Missing Branch Alert settings
+  const [vatEnabled, setVatEnabled] = useState(DEFAULT_FEATURE_SETTINGS.vatEnabled);
+  const [vatInclusive, setVatInclusive] = useState(DEFAULT_FEATURE_SETTINGS.vatInclusive);
+  const [vatIncludeExpensesEstimate, setVatIncludeExpensesEstimate] = useState(
+    DEFAULT_FEATURE_SETTINGS.vatIncludeExpensesEstimate,
+  );
+  const [vatTaxNumber, setVatTaxNumber] = useState(DEFAULT_FEATURE_SETTINGS.vatTaxNumber);
+  const [dailyMissingAlertEnabled, setDailyMissingAlertEnabled] = useState(
+    DEFAULT_FEATURE_SETTINGS.dailyMissingAlertEnabled,
+  );
+  const [dailyMissingAlertHour, setDailyMissingAlertHour] = useState(
+    DEFAULT_FEATURE_SETTINGS.dailyMissingAlertHour,
+  );
+  const [dailyMissingAlertTarget, setDailyMissingAlertTarget] = useState<MissingAlertTargetDay>(
+    DEFAULT_FEATURE_SETTINGS.dailyMissingAlertTarget,
+  );
+
   useEffect(() => {
-    fetchSystemSettings()
-      .then((docData) => {
+    Promise.all([fetchSystemSettings(), fetchFeatureSettings(profile)])
+      .then(([docData, featData]) => {
         if (docData) {
           setExisting(docData);
           setApplicationName(docData.applicationName);
@@ -50,11 +85,21 @@ export function SettingsPage() {
           setThresholdRiyals(docData.depositDiffThresholdHalalas / 100);
           setDefaultOperatingDays(docData.defaultOperatingDays || [0, 1, 2, 3, 4, 5, 6]);
         }
+        if (featData) {
+          setExistingFeatureSettings(featData);
+          setVatEnabled(featData.vatEnabled);
+          setVatInclusive(featData.vatInclusive);
+          setVatIncludeExpensesEstimate(featData.vatIncludeExpensesEstimate);
+          setVatTaxNumber(featData.vatTaxNumber);
+          setDailyMissingAlertEnabled(featData.dailyMissingAlertEnabled);
+          setDailyMissingAlertHour(featData.dailyMissingAlertHour);
+          setDailyMissingAlertTarget(featData.dailyMissingAlertTarget);
+        }
       })
       .catch((err) => notify('error', 'تعذر تحميل إعدادات النظام', parseArabicError(err)))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profile?.uid]);
 
   const toggleDay = (day: number) => {
     setDefaultOperatingDays((prev) =>
@@ -62,33 +107,83 @@ export function SettingsPage() {
     );
   };
 
+  const buildFeatureDraft = (): FeatureSettings => ({
+    vatEnabled,
+    vatRatePercent: 15,
+    vatInclusive,
+    vatIncludeExpensesEstimate,
+    vatTaxNumber: vatTaxNumber.replace(/[^\d]/g, '').slice(0, 15),
+    dailyMissingAlertEnabled,
+    dailyMissingAlertHour,
+    dailyMissingAlertTarget,
+  });
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || saving) return;
 
     setSaving(true);
     try {
-      await saveSystemSettings(
-        {
-          applicationName,
-          timezone,
-          currency,
-          allowBackdatedReports,
-          maxBackdateDays: Number(maxBackdateDays) || 0,
-          requireNotesOnDepositDiff,
-          depositDiffThresholdHalalas: Math.max(0, Math.round(Number(thresholdRiyals || 0) * 100)),
-          defaultOperatingDays,
-        },
-        existing,
-        profile,
-      );
+      const nextFeature = buildFeatureDraft();
+      await Promise.all([
+        saveSystemSettings(
+          {
+            applicationName,
+            timezone,
+            currency,
+            allowBackdatedReports,
+            maxBackdateDays: Number(maxBackdateDays) || 0,
+            requireNotesOnDepositDiff,
+            depositDiffThresholdHalalas: Math.max(0, Math.round(Number(thresholdRiyals || 0) * 100)),
+            defaultOperatingDays,
+          },
+          existing,
+          profile,
+        ),
+        saveFeatureSettings(nextFeature, existingFeatureSettings, profile),
+      ]);
+
       const refreshed = await fetchSystemSettings();
       if (refreshed) setExisting(refreshed);
+      setExistingFeatureSettings(nextFeature);
       notify('success', 'تم حفظ إعدادات النظام وتوثيقها في سجل التدقيق');
     } catch (err) {
       notify('error', 'تعذر حفظ الإعدادات', parseArabicError(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCheckMissingNow = async () => {
+    if (!profile || checkingMissing) return;
+    setCheckingMissing(true);
+    try {
+      const res = await checkAndNotifyMissingBranchReports(profile, buildFeatureDraft(), {
+        force: true,
+      });
+      if (res.missingBranches.length === 0) {
+        notify(
+          'success',
+          'جميع الفروع النشطة أرسلت تقاريرها',
+          `لا توجد تقارير مفقودة لتاريخ ${formatArabicDate(res.checkedDate)}.`,
+        );
+      } else if (res.createdCount > 0) {
+        notify(
+          'warning',
+          `تم رصد ${res.missingBranches.length} فرع لم يرسل تقريره`,
+          `تم إرسال ${res.createdCount} تنبيه جديد للأدمن عن تاريخ ${formatArabicDate(res.checkedDate)}.`,
+        );
+      } else {
+        notify(
+          'info',
+          `تم إرسال التنبيهات مسبقاً (${res.missingBranches.length} فرع)`,
+          `الفروع غير المرسلة لتاريخ ${formatArabicDate(res.checkedDate)}: ${res.missingBranches.map((b) => b.branchName).join('، ')}.`,
+        );
+      }
+    } catch (err) {
+      notify('error', 'تعذر فحص الفروع المتأخرة', parseArabicError(err));
+    } finally {
+      setCheckingMissing(false);
     }
   };
 
@@ -107,7 +202,7 @@ export function SettingsPage() {
           <div>
             <h2 className="text-base font-bold text-[#161513]">إعدادات وضوابط نظام ERIZQ</h2>
             <p className="mt-1 text-xs text-[#6E6A63]">
-              تتحكم هذه القواعد في صلاحية التواريخ السابقة، إلزامية الملاحظات عند فوارق الإيداع، وأيام التشغيل الافتراضية.
+              تتحكم هذه القواعد في صلاحية التواريخ السابقة، إلزامية الملاحظات، المزايا الاختيارية، وتنبيهات الإدارة.
             </p>
           </div>
           {existing?.updatedAt && (
@@ -141,6 +236,7 @@ export function SettingsPage() {
           </div>
         </div>
 
+        {/* Section 1: Daily Report Rules */}
         <div className="space-y-4 border-t border-[#E6E3DC] pt-5">
           <h3 className="text-sm font-bold text-[#161513]">قواعد إرسال التقارير اليومية</h3>
 
@@ -235,6 +331,165 @@ export function SettingsPage() {
               })}
             </div>
           </div>
+        </div>
+
+        {/* Section 2: Optional VAT 15% Report Module */}
+        <div className="space-y-4 border-t border-[#E6E3DC] pt-5">
+          <div className="flex items-center gap-2">
+            <ReceiptText className="h-4 w-4 text-[#8F7748]" />
+            <h3 className="text-sm font-bold text-[#161513]">
+              تقرير ضريبة القيمة المضافة (VAT 15%) — ميزة اختيارية
+            </h3>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={vatEnabled}
+              onChange={(e) => setVatEnabled(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-[#E6E3DC] accent-[#111111]"
+            />
+            <div>
+              <span className="block text-xs font-semibold text-[#161513]">
+                تفعيل تقرير ضريبة القيمة المضافة (الشهري والربع سنوي)
+              </span>
+              <span className="block text-xs text-[#6E6A63]">
+                يمكنك إيقاف هذه الميزة في أي وقت لإخفاء صفحة الضريبة من القائمة الجانبية بالكامل.
+              </span>
+            </div>
+          </label>
+
+          {vatEnabled && (
+            <div className="space-y-4 pr-7">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                    طريقة احتساب الضريبة (15%)
+                  </label>
+                  <select
+                    value={vatInclusive ? 'inclusive' : 'exclusive'}
+                    onChange={(e) => setVatInclusive(e.target.value === 'inclusive')}
+                    className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
+                  >
+                    <option value="inclusive">المبيعات المسجلة شاملة للضريبة 15% (افتراضي)</option>
+                    <option value="exclusive">إضافة الضريبة 15% فوق المبيعات المسجلة</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                    الرقم الضريبي للمنشأة (اختياري — 15 رقماً)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={15}
+                    dir="ltr"
+                    placeholder="300000000000003"
+                    value={vatTaxNumber}
+                    onChange={(e) => setVatTaxNumber(e.target.value.replace(/[^\d]/g, '').slice(0, 15))}
+                    className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-left font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={vatIncludeExpensesEstimate}
+                  onChange={(e) => setVatIncludeExpensesEstimate(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-[#E6E3DC] accent-[#111111]"
+                />
+                <div>
+                  <span className="block text-xs font-semibold text-[#161513]">
+                    تضمين تقدير ضريبة المصروفات (Input VAT) في الملخص
+                  </span>
+                  <span className="block text-xs text-[#6E6A63]">
+                    يعرض صافي الضريبة التقديري بعد خصم ضريبة القيمة المضافة المقدّرة على المصروفات المسجلة.
+                  </span>
+                </div>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {/* Section 3: Admin-Only Daily 7:00 AM Missing Branch Report Alert */}
+        <div className="space-y-4 border-t border-[#E6E3DC] pt-5">
+          <div className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-[#8F7748]" />
+            <h3 className="text-sm font-bold text-[#161513]">
+              التنبيه اليومي للفروع المتأخرة عن إرسال التقرير (للأدمن فقط)
+            </h3>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={dailyMissingAlertEnabled}
+              onChange={(e) => setDailyMissingAlertEnabled(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-[#E6E3DC] accent-[#111111]"
+            />
+            <div>
+              <span className="block text-xs font-semibold text-[#161513]">
+                إرسال تنبيه يومي تلقائي للأدمن مع الصوت عند عدم إضافة أي فرع لتقريره
+              </span>
+              <span className="block text-xs text-[#6E6A63]">
+                يظهر هذا التنبيه حصرياً لحساب الإدارة العامة ولا يظهر للفروع، ويذكر اسم كل فرع متأخر.
+              </span>
+            </div>
+          </label>
+
+          {dailyMissingAlertEnabled && (
+            <div className="space-y-4 pr-7">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                    وقت التنبيه اليومي (توقيت الرياض)
+                  </label>
+                  <select
+                    value={dailyMissingAlertHour}
+                    onChange={(e) => setDailyMissingAlertHour(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
+                  >
+                    {ALERT_HOURS.map((h) => (
+                      <option key={h} value={h}>
+                        {formatAlertHourArabic(h)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                    تقرير اليوم المستهدف للفحص
+                  </label>
+                  <select
+                    value={dailyMissingAlertTarget}
+                    onChange={(e) => setDailyMissingAlertTarget(e.target.value as MissingAlertTargetDay)}
+                    className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
+                  >
+                    <option value="yesterday">تقرير الأمس (الأنسب لتنبيه 7:00 صباحاً)</option>
+                    <option value="today">تقرير نفس اليوم</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAF8F4] px-4 py-3 text-xs">
+                <span className="text-[#6E6A63]">
+                  فحص فوري للفروع المتأخرة وإرسال تنبيه صوتي لحساب الأدمن الآن
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCheckMissingNow()}
+                  disabled={checkingMissing}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFD8CA] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <BellRing className="h-3.5 w-3.5 text-[#8F7748]" />
+                  <span>{checkingMissing ? 'جاري الفحص...' : 'فحص الفروع المتأخرة الآن'}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-end border-t border-[#E6E3DC] pt-5">

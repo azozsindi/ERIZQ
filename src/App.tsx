@@ -16,6 +16,7 @@ import { MonthlyReports } from './pages/MonthlyReports';
 import { ReportDetail } from './pages/ReportDetail';
 import { SettingsPage } from './pages/Settings';
 import { SubmitReport } from './pages/SubmitReport';
+import { VatReport } from './pages/VatReport';
 
 function RoleHomeRedirect() {
   const { profile, loading } = useAuth();
@@ -95,6 +96,14 @@ export default function App() {
                   element={
                     <ProtectedRoute allowedRoles={['admin', 'branch']}>
                       <MonthlyReports />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/vat-report"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <VatReport />
                     </ProtectedRoute>
                   }
                 />

@@ -1286,3 +1286,463 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
     if (e.target === overlay) closeOverlay();
   });
 }
+
+export interface VatBranchSummaryRow {
+  branchId: string;
+  branchName: string;
+  reportCount: number;
+  grossSalesHalalas: number;
+  cashSalesHalalas: number;
+  cardSalesHalalas: number;
+  taxableBaseHalalas: number;
+  outputVatHalalas: number;
+  expensesHalalas: number;
+  estimatedInputVatHalalas: number;
+  netVatHalalas: number;
+}
+
+export interface VatMonthBreakdownRow {
+  monthKey: string;
+  monthLabel: string;
+  reportCount: number;
+  grossSalesHalalas: number;
+  taxableBaseHalalas: number;
+  outputVatHalalas: number;
+  expensesHalalas: number;
+  estimatedInputVatHalalas: number;
+}
+
+export interface VatReportExportContext {
+  periodKey: string; // e.g. 2026-Q4 or 2026-12
+  periodLabel: string; // e.g. الربع الرابع 2026
+  periodTypeLabel: string; // شهري | ربع سنوي
+  dateRangeLabel: string;
+  branchScopeLabel: string;
+  vatRatePercent: number;
+  vatInclusive: boolean;
+  includeExpensesEstimate: boolean;
+  taxNumber: string;
+  branchRows: VatBranchSummaryRow[];
+  monthRows: VatMonthBreakdownRow[];
+  totals: {
+    reportCount: number;
+    grossSalesHalalas: number;
+    cashSalesHalalas: number;
+    cardSalesHalalas: number;
+    taxableBaseHalalas: number;
+    outputVatHalalas: number;
+    cashVatHalalas: number;
+    cardVatHalalas: number;
+    expensesHalalas: number;
+    estimatedInputVatHalalas: number;
+    netVatHalalas: number;
+  };
+}
+
+export function exportVatReportCsv(ctx: VatReportExportContext): void {
+  const headers = [
+    'الفرع',
+    'عدد التقارير',
+    ctx.vatInclusive ? 'إجمالي المبيعات (شامل الضريبة)' : 'إجمالي المبيعات (بعد إضافة الضريبة)',
+    'المبيعات الخاضعة للضريبة (قبل الضريبة)',
+    `ضريبة المخرجات (${ctx.vatRatePercent}%)`,
+    'مبيعات الكاش',
+    'مبيعات الشبكة',
+    ...(ctx.includeExpensesEstimate
+      ? ['المصروفات التشغيلية', `ضريبة المدخلات التقديرية (${ctx.vatRatePercent}%)`, 'صافي الضريبة التقديري']
+      : []),
+  ];
+
+  const rows = ctx.branchRows.map((row) => [
+    row.branchName,
+    row.reportCount,
+    (row.grossSalesHalalas / 100).toFixed(2),
+    (row.taxableBaseHalalas / 100).toFixed(2),
+    (row.outputVatHalalas / 100).toFixed(2),
+    (row.cashSalesHalalas / 100).toFixed(2),
+    (row.cardSalesHalalas / 100).toFixed(2),
+    ...(ctx.includeExpensesEstimate
+      ? [
+          (row.expensesHalalas / 100).toFixed(2),
+          (row.estimatedInputVatHalalas / 100).toFixed(2),
+          (row.netVatHalalas / 100).toFixed(2),
+        ]
+      : []),
+  ]);
+
+  rows.push([
+    'الإجمالي الكلي',
+    ctx.totals.reportCount,
+    (ctx.totals.grossSalesHalalas / 100).toFixed(2),
+    (ctx.totals.taxableBaseHalalas / 100).toFixed(2),
+    (ctx.totals.outputVatHalalas / 100).toFixed(2),
+    (ctx.totals.cashSalesHalalas / 100).toFixed(2),
+    (ctx.totals.cardSalesHalalas / 100).toFixed(2),
+    ...(ctx.includeExpensesEstimate
+      ? [
+          (ctx.totals.expensesHalalas / 100).toFixed(2),
+          (ctx.totals.estimatedInputVatHalalas / 100).toFixed(2),
+          (ctx.totals.netVatHalalas / 100).toFixed(2),
+        ]
+      : []),
+  ]);
+
+  const content =
+    '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  triggerDownload(blob, `ERIZQ-VAT-${ctx.periodKey}.csv`);
+}
+
+/**
+ * Renders an official branded Saudi VAT 15% Monthly / Quarterly Declaration Summary PDF
+ * with EMAD RIZQ identity, optional 15-digit Tax Number, per-branch & per-month VAT tables,
+ * and executive accountant sign-off blocks.
+ */
+export function printVatReportPdf(ctx: VatReportExportContext): void {
+  removeExistingPrintOverlay();
+
+  const logoPrimarySrc = `${window.location.origin}/logo.png`;
+  const issuedAt = formatRiyadhDateTime(new Date());
+  const refCode = `VAT-${ctx.periodKey}`;
+  const basisLabel = ctx.vatInclusive
+    ? `المبيعات المسجلة شاملة لضريبة القيمة المضافة (${ctx.vatRatePercent}%)`
+    : `ضريبة القيمة المضافة (${ctx.vatRatePercent}%) مضافة على صافي المبيعات المسجلة`;
+
+  const branchRowsHtml = ctx.branchRows
+    .map((row) => {
+      const sharePct =
+        ctx.totals.outputVatHalalas > 0
+          ? ((row.outputVatHalalas / ctx.totals.outputVatHalalas) * 100).toFixed(1)
+          : '0.0';
+      return `
+      <tr style="border-bottom:1px solid #E6E3DC;">
+        <td style="padding:8px 6px;font-weight:700;color:#161513;">${escapeHtml(row.branchName)}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;text-align:center;color:#6E6A63;">${row.reportCount}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(row.grossSalesHalalas / 100, false)}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(row.taxableBaseHalalas / 100, false)}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#8F7748;">${formatSAR(row.outputVatHalalas / 100, false)}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">${formatSAR(row.cashSalesHalalas / 100, false)}</td>
+        <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">${formatSAR(row.cardSalesHalalas / 100, false)}</td>
+        ${
+          ctx.includeExpensesEstimate
+            ? `
+          <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#15803D;">${formatSAR(row.estimatedInputVatHalalas / 100, false)}</td>
+          <td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#111111;">${formatSAR(row.netVatHalalas / 100, false)}</td>
+        `
+            : `<td style="padding:8px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">${sharePct}%</td>`
+        }
+      </tr>
+    `;
+    })
+    .join('');
+
+  const monthRowsHtml =
+    ctx.monthRows.length > 1
+      ? `
+      <div style="margin-bottom:18px;">
+        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">التوزيع الشهري داخل الفترة الربع سنوية</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10px;">
+          <thead>
+            <tr style="background:#F6F5F2;color:#161513;border-bottom:1px solid #DFD8CA;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="padding:7px 8px;text-align:right;font-weight:700;">الشهر</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700;">التقارير</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700;">إجمالي المبيعات (شامل)</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700;">الوعاء الخاضع (قبل الضريبة)</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700;">ضريبة القيمة المضافة (${ctx.vatRatePercent}%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ctx.monthRows
+              .map(
+                (m) => `
+              <tr style="border-bottom:1px solid #E6E3DC;">
+                <td style="padding:7px 8px;font-weight:600;color:#161513;">${escapeHtml(m.monthLabel)}</td>
+                <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;text-align:center;color:#6E6A63;">${m.reportCount}</td>
+                <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(m.grossSalesHalalas / 100)}</td>
+                <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(m.taxableBaseHalalas / 100)}</td>
+                <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#8F7748;">${formatSAR(m.outputVatHalalas / 100)}</td>
+              </tr>
+            `,
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `
+      : '';
+
+  const overlay = document.createElement('div');
+  overlay.id = 'erizq-print-overlay';
+  overlay.dir = 'rtl';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;background:rgba(17,17,17,0.68);backdrop-filter:blur(3px);overflow-y:auto;padding:16px;';
+
+  overlay.innerHTML = `
+    <div class="no-print" style="max-width:1040px;margin:0 auto 12px auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111111;color:#EAE6DF;padding:12px 18px;border-radius:14px;border:1px solid rgba(198,182,151,0.3);">
+      <div>
+        <div style="font-size:13px;font-weight:700;">تقرير ضريبة القيمة المضافة (${ctx.vatRatePercent}%) · ${escapeHtml(ctx.periodLabel)}</div>
+        <div id="erizq-print-status" style="font-size:11px;color:#C6B697;margin-top:2px;">ملخص جاهز للمحاسب وللإقرار الضريبي — متاح للحفظ كملف PDF أو الطباعة</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <button id="erizq-print-now-btn" type="button" style="cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:10px;padding:8px 18px;font-family:inherit;font-size:12px;font-weight:700;">
+          حفظ كملف PDF
+        </button>
+        <button id="erizq-native-print-btn" type="button" style="cursor:pointer;background:rgba(255,255,255,0.08);color:#EAE6DF;border:1px solid rgba(198,182,151,0.35);border-radius:10px;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:600;">
+          طباعة مباشرة
+        </button>
+        <button id="erizq-print-close-btn" type="button" style="cursor:pointer;background:transparent;color:#EAE6DF;border:1px solid rgba(255,255,255,0.22);border-radius:10px;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:600;">
+          إغلاق
+        </button>
+      </div>
+    </div>
+
+    <div id="erizq-print-sheet" style="max-width:1040px;margin:0 auto;background:#ffffff;color:#161513;border-radius:16px;padding:26px;box-shadow:0 20px 50px rgba(0,0,0,0.25);font-family:'IBM Plex Sans Arabic',Arial,sans-serif;font-size:11px;">
+      <!-- Official VAT Header -->
+      <div style="background:#111111;color:#EAE6DF;padding:20px 24px;border-radius:12px;border-bottom:4px solid #C6B697;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="background:#111111;border:1px solid rgba(198,182,151,0.35);border-radius:10px;padding:6px 10px;display:flex;align-items:center;justify-content:center;">
+            <img id="erizq-print-logo" src="${logoPrimarySrc}" alt="EMAD RIZQ" referrerpolicy="no-referrer" style="height:54px;width:auto;display:block;object-fit:contain;" />
+          </div>
+          <div>
+            <div style="font-size:18px;font-weight:700;color:#EAE6DF;">EMAD RIZQ · عماد رزق</div>
+            <div style="font-size:13px;color:#C6B697;margin-top:3px;font-weight:700;">ملخص إقرار ضريبة القيمة المضافة (VAT ${ctx.vatRatePercent}%) — ${escapeHtml(ctx.periodTypeLabel)}</div>
+            <div style="font-size:10px;color:#A8A298;margin-top:2px;">${escapeHtml(basisLabel)}</div>
+          </div>
+        </div>
+        <div style="text-align:left;font-size:11px;color:#EAE6DF;line-height:1.8;">
+          <div><strong>الفترة الضريبية:</strong> ${escapeHtml(ctx.periodLabel)}</div>
+          <div><strong>النطاق:</strong> ${escapeHtml(ctx.branchScopeLabel)}</div>
+          ${ctx.taxNumber ? `<div><strong>الرقم الضريبي:</strong> <span style="font-family:'IBM Plex Mono',monospace;direction:ltr;display:inline-block;">${escapeHtml(ctx.taxNumber)}</span></div>` : ''}
+          <div><strong>المرجع:</strong> <span style="font-family:'IBM Plex Mono',monospace;">${escapeHtml(refCode)}</span> · ${escapeHtml(issuedAt)}</div>
+        </div>
+      </div>
+
+      <!-- Executive VAT KPI Summary -->
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px;">
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:12px 14px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">إجمالي المبيعات (شامل الضريبة)</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:14px;font-weight:700;color:#111111;">${formatSAR(ctx.totals.grossSalesHalalas / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:12px 14px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">المبيعات الخاضعة للضريبة (الوعاء)</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:14px;font-weight:700;color:#161513;">${formatSAR(ctx.totals.taxableBaseHalalas / 100)}</div>
+        </div>
+        <div style="border:1px solid #C6B697;border-radius:10px;padding:12px 14px;background:#FAF7F0;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#8F7748;font-weight:700;margin-bottom:4px;">ضريبة المخرجات المستحقة (${ctx.vatRatePercent}%)</div>
+          <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:14px;font-weight:700;color:#8F7748;">${formatSAR(ctx.totals.outputVatHalalas / 100)}</div>
+        </div>
+        <div style="border:1px solid #E6E3DC;border-radius:10px;padding:12px 14px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">${ctx.includeExpensesEstimate ? 'صافي الضريبة التقديري' : 'توزيع ضريبة الكاش / الشبكة'}</div>
+          ${
+            ctx.includeExpensesEstimate
+              ? `<div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:14px;font-weight:700;color:#111111;">${formatSAR(ctx.totals.netVatHalalas / 100)}</div>`
+              : `<div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:11px;font-weight:600;color:#161513;">كاش: ${formatSAR(ctx.totals.cashVatHalalas / 100, false)} | شبكة: ${formatSAR(ctx.totals.cardVatHalalas / 100, false)}</div>`
+          }
+        </div>
+      </div>
+
+      ${monthRowsHtml}
+
+      <!-- Per-Branch VAT Summary Table -->
+      <div style="margin-bottom:20px;">
+        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">تفصيل ضريبة القيمة المضافة حسب الفروع (${ctx.dateRangeLabel})</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10px;">
+          <thead>
+            <tr style="background:#262421;color:#ffffff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="padding:8px 6px;text-align:right;border-bottom:2px solid #C6B697;">الفرع</th>
+              <th style="padding:8px 5px;text-align:center;border-bottom:2px solid #C6B697;">التقارير</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">إجمالي المبيعات</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">قبل الضريبة</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">الضريبة (${ctx.vatRatePercent}%)</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">الكاش</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">الشبكة</th>
+              ${
+                ctx.includeExpensesEstimate
+                  ? `
+                <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">ضريبة المصروفات</th>
+                <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">صافي الضريبة</th>
+              `
+                  : `<th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;">الحصة</th>`
+              }
+            </tr>
+          </thead>
+          <tbody>
+            ${branchRowsHtml || `<tr><td colspan="${ctx.includeExpensesEstimate ? 9 : 8}" style="text-align:center;padding:20px;color:#6E6A63;">لا توجد مبيعات مسجلة في هذه الفترة</td></tr>`}
+          </tbody>
+          <tfoot>
+            <tr style="background:#EFECE6;font-weight:700;color:#111111;border-top:2px solid #111111;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <td style="padding:9px 6px;">الإجمالي الكلي</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;text-align:center;">${ctx.totals.reportCount}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(ctx.totals.grossSalesHalalas / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(ctx.totals.taxableBaseHalalas / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#8F7748;">${formatSAR(ctx.totals.outputVatHalalas / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(ctx.totals.cashSalesHalalas / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(ctx.totals.cardSalesHalalas / 100, false)}</td>
+              ${
+                ctx.includeExpensesEstimate
+                  ? `
+                <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#15803D;">${formatSAR(ctx.totals.estimatedInputVatHalalas / 100, false)}</td>
+                <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(ctx.totals.netVatHalalas / 100, false)}</td>
+              `
+                  : `<td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">100%</td>`
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Accountant Sign-Off Block -->
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:22px;padding-top:14px;border-top:1px solid #E6E3DC;">
+        <div style="border:1px dashed #DFD8CA;border-radius:10px;padding:12px 16px;">
+          <div style="font-size:10px;color:#6E6A63;">مراجعة المحاسب المالي</div>
+          <div style="margin-top:26px;border-top:1px solid #E6E3DC;padding-top:6px;font-size:10px;color:#6E6A63;">الاسم والتوقيع</div>
+        </div>
+        <div style="border:1px dashed #DFD8CA;border-radius:10px;padding:12px 16px;">
+          <div style="font-size:10px;color:#6E6A63;">اعتماد الإدارة العامة — عماد رزق</div>
+          <div style="margin-top:26px;border-top:1px solid #E6E3DC;padding-top:6px;font-size:10px;color:#6E6A63;">الختم والتوقيع</div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:10px;color:#6E6A63;">
+        <div>ملاحظة: يُعد هذا التقرير ملخصاً استرشادياً لدعم الإقرار الضريبي بناءً على تقارير المبيعات اليومية المعتمدة في نظام ERIZQ.</div>
+        <div>العملة: الريال السعودي (SAR)</div>
+      </div>
+    </div>
+  `;
+
+  document.body.classList.add('erizq-printing');
+  document.body.appendChild(overlay);
+
+  const logoImg = overlay.querySelector<HTMLImageElement>('#erizq-print-logo');
+  if (logoImg) {
+    logoImg.onerror = () => {
+      if (logoImg.src !== FALLBACK_CDN_LOGO) logoImg.src = FALLBACK_CDN_LOGO;
+    };
+  }
+  void getInlineLogoDataUrl().then((dataUrl) => {
+    if (logoImg && dataUrl.startsWith('data:image/')) {
+      logoImg.src = dataUrl;
+    }
+  });
+
+  const closeOverlay = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    removeExistingPrintOverlay();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeOverlay();
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  const printNowBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-now-btn');
+  const nativePrintBtn = overlay.querySelector<HTMLButtonElement>('#erizq-native-print-btn');
+  const closeBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-close-btn');
+  const statusEl = overlay.querySelector<HTMLDivElement>('#erizq-print-status');
+  const sheetEl = overlay.querySelector<HTMLDivElement>('#erizq-print-sheet');
+
+  let generating = false;
+
+  const generateAndDownloadPdf = async (statusSuffix?: string) => {
+    if (generating || !sheetEl) return;
+    generating = true;
+    const originalLabel = printNowBtn?.textContent || 'حفظ كملف PDF';
+    if (printNowBtn) {
+      printNowBtn.disabled = true;
+      printNowBtn.style.opacity = '0.7';
+      printNowBtn.textContent = 'جاري تجهيز PDF...';
+    }
+    if (statusEl) {
+      statusEl.textContent = 'جاري تجهيز ملف تقرير ضريبة القيمة المضافة (PDF)...';
+    }
+
+    let offscreenHost: HTMLDivElement | null = null;
+    try {
+      const logoDataUrl = await getInlineLogoDataUrl();
+      if (logoImg && logoDataUrl.startsWith('data:image/')) {
+        logoImg.src = logoDataUrl;
+      }
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      offscreenHost = document.createElement('div');
+      offscreenHost.dir = 'rtl';
+      offscreenHost.style.cssText =
+        'position:fixed;left:0;top:0;width:1040px;opacity:0;background:#ffffff;z-index:-1;pointer-events:none;overflow:visible;';
+      const clonedSheet = sheetEl.cloneNode(true) as HTMLDivElement;
+      clonedSheet.style.maxWidth = '1040px';
+      clonedSheet.style.width = '1040px';
+      clonedSheet.style.margin = '0';
+      clonedSheet.style.boxShadow = 'none';
+      clonedSheet.style.borderRadius = '0';
+      const clonedLogo = clonedSheet.querySelector<HTMLImageElement>('#erizq-print-logo');
+      if (clonedLogo && logoDataUrl.startsWith('data:image/')) {
+        clonedLogo.src = logoDataUrl;
+      }
+      offscreenHost.appendChild(clonedSheet);
+      document.body.appendChild(offscreenHost);
+
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      const renderedCanvas = await toCanvas(clonedSheet, {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff',
+        cacheBust: false,
+        skipFonts: true,
+      });
+
+      saveCanvasAsPdf(renderedCanvas, `ERIZQ-VAT-${ctx.periodKey}.pdf`);
+
+      if (statusEl) {
+        statusEl.textContent =
+          statusSuffix || 'تم تحميل تقرير ضريبة القيمة المضافة (PDF) بنجاح.';
+      }
+    } catch {
+      if (statusEl) {
+        statusEl.textContent = 'تعذر إنشاء ملف PDF، جرب زر «طباعة مباشرة».';
+      }
+    } finally {
+      if (offscreenHost) offscreenHost.remove();
+      generating = false;
+      if (printNowBtn) {
+        printNowBtn.disabled = false;
+        printNowBtn.style.opacity = '1';
+        printNowBtn.textContent = originalLabel;
+      }
+    }
+  };
+
+  const tryNativePrintOrDownload = () => {
+    let beforePrintFired = false;
+    const onBeforePrint = () => {
+      beforePrintFired = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+    const start = performance.now();
+    try {
+      window.focus();
+      window.print();
+    } catch {
+      // Blocked by sandbox
+    }
+    const elapsed = performance.now() - start;
+    setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (!beforePrintFired && elapsed < 25) {
+        void generateAndDownloadPdf(
+          'المتصفح قيّد نافذة الطباعة — تم تحميل تقرير الضريبة كملف PDF تلقائياً.',
+        );
+      }
+    }, 150);
+  };
+
+  printNowBtn?.addEventListener('click', () => {
+    void generateAndDownloadPdf();
+  });
+  nativePrintBtn?.addEventListener('click', tryNativePrintOrDownload);
+  closeBtn?.addEventListener('click', closeOverlay);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeOverlay();
+  });
+}
+
