@@ -165,6 +165,9 @@ interface ExportReportRow {
   card: number;
   expenses: number;
   deposit: number;
+  previousCashBalance?: number;
+  requiredDeposit?: number;
+  carriedOverBalance?: number;
   status: string;
   notes?: string;
 }
@@ -752,24 +755,24 @@ async function startServer() {
         views: [{ rightToLeft: true, state: 'frozen', ySplit: 5 }],
       });
 
-      sheet.mergeCells('A1:M1');
+      sheet.mergeCells('A1:O1');
       const titleCell = sheet.getCell('A1');
-      titleCell.value = `ERIZQ — ${String(title).slice(0, 120)}`;
-      titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
-      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF123D2C' } };
+      titleCell.value = `EMAD RIZQ · عماد رزق — ${String(title).slice(0, 120)}`;
+      titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFEAE6DF' } };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF111111' } };
       titleCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       sheet.getRow(1).height = 36;
 
-      sheet.mergeCells('A2:M2');
+      sheet.mergeCells('A2:O2');
       const metaCell = sheet.getCell('A2');
       metaCell.value = `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار (الرياض): ${getRiyadhTimestampFormatted()}`;
-      metaCell.font = { name: 'Arial', size: 10, color: { argb: 'FF1E2923' } };
-      metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F7F5' } };
+      metaCell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
+      metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F5F2' } };
       metaCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       sheet.getRow(2).height = 24;
 
-      sheet.mergeCells('A3:M3');
-      sheet.getCell('A3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC5A45A' } };
+      sheet.mergeCells('A3:O3');
+      sheet.getCell('A3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6B697' } };
       sheet.getRow(3).height = 4;
       sheet.getRow(4).height = 10;
 
@@ -783,8 +786,10 @@ async function startServer() {
         'إجمالي المبيعات (ر.س)',
         'المصروفات (ر.س)',
         'صافي المبيعات (ر.س)',
-        'الإيداع (ر.س)',
-        'فرق الإيداع (ر.س)',
+        'كاش اليوم السابق (ر.س)',
+        'المطلوب للإيداع (ر.س)',
+        'الإيداع الفعلي (ر.س)',
+        'المرحّل لليوم التالي (ر.س)',
         'الحالة',
         'ملاحظات',
       ];
@@ -793,19 +798,19 @@ async function startServer() {
       headerRow.height = 28;
       headerRow.eachCell((cell) => {
         cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D5B40' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF262421' } };
         cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
         cell.border = {
-          top: { style: 'thin', color: { argb: 'FF123D2C' } },
-          bottom: { style: 'medium', color: { argb: 'FFC5A45A' } },
+          top: { style: 'thin', color: { argb: 'FF111111' } },
+          bottom: { style: 'medium', color: { argb: 'FFC6B697' } },
         };
       });
 
-      [26, 14, 22, 20, 17, 17, 18, 16, 18, 16, 16, 16, 30].forEach((w, idx) => {
+      [26, 14, 22, 20, 16, 16, 17, 15, 17, 17, 17, 16, 18, 16, 30].forEach((w, idx) => {
         sheet.getColumn(idx + 1).width = w;
       });
 
-      let sumCash = 0, sumCard = 0, sumTotal = 0, sumExpenses = 0, sumNet = 0, sumDeposit = 0, sumDiff = 0;
+      let sumCash = 0, sumCard = 0, sumTotal = 0, sumExpenses = 0, sumNet = 0, sumDeposit = 0;
 
       reports.forEach((r, idx) => {
         const cash = Math.round(Number(r.cash || 0) * 100);
@@ -814,23 +819,35 @@ async function startServer() {
         const deposit = Math.round(Number(r.deposit || 0) * 100);
         const total = cash + card;
         const net = total - expenses;
-        const diff = cash - deposit;
+        const prevCarry =
+          typeof r.previousCashBalance === 'number' && Number.isFinite(r.previousCashBalance)
+            ? Math.round(r.previousCashBalance * 100)
+            : 0;
+        const requiredDeposit =
+          typeof r.requiredDeposit === 'number' && Number.isFinite(r.requiredDeposit)
+            ? Math.round(r.requiredDeposit * 100)
+            : prevCarry + cash - expenses;
+        const carriedOver =
+          typeof r.carriedOverBalance === 'number' && Number.isFinite(r.carriedOverBalance)
+            ? Math.round(r.carriedOverBalance * 100)
+            : requiredDeposit - deposit;
 
         sumCash += cash; sumCard += card; sumTotal += total;
-        sumExpenses += expenses; sumNet += net; sumDeposit += deposit; sumDiff += diff;
+        sumExpenses += expenses; sumNet += net; sumDeposit += deposit;
 
         const row = sheet.addRow([
           String(r.reportId || ''), String(r.reportDate || ''), String(r.branchName || ''),
           String(r.employeeName || ''), cash / 100, card / 100, total / 100,
-          expenses / 100, net / 100, deposit / 100, diff / 100,
+          expenses / 100, net / 100, prevCarry / 100, requiredDeposit / 100,
+          deposit / 100, carriedOver / 100,
           STATUS_LABELS_AR[r.status] || String(r.status || ''), String(r.notes || ''),
         ]);
         row.height = 22;
         row.eachCell((cell, colNum) => {
-          cell.font = { name: 'Arial', size: 10, color: { argb: 'FF1E2923' } };
-          if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAF8' } };
-          cell.border = { bottom: { style: 'thin', color: { argb: 'FFE5EAE6' } } };
-          if (colNum >= 5 && colNum <= 11) {
+          cell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
+          if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF9F6' } };
+          cell.border = { bottom: { style: 'thin', color: { argb: 'FFE6E3DC' } } };
+          if (colNum >= 5 && colNum <= 13) {
             cell.numFmt = '#,##0.00';
             cell.alignment = { vertical: 'middle', horizontal: 'left' };
           } else {
@@ -842,17 +859,17 @@ async function startServer() {
       const totalRow = sheet.addRow([
         `الإجمالي (${reports.length} تقرير)`, '', '', '',
         sumCash / 100, sumCard / 100, sumTotal / 100,
-        sumExpenses / 100, sumNet / 100, sumDeposit / 100, sumDiff / 100, '', '',
+        sumExpenses / 100, sumNet / 100, '—', '—', sumDeposit / 100, '—', '', '',
       ]);
       totalRow.height = 28;
       totalRow.eachCell((cell, colNum) => {
-        cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF123D2C' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECF2EE' } };
+        cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF111111' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFECE6' } };
         cell.border = {
-          top: { style: 'medium', color: { argb: 'FF123D2C' } },
-          bottom: { style: 'double', color: { argb: 'FF123D2C' } },
+          top: { style: 'medium', color: { argb: 'FF111111' } },
+          bottom: { style: 'double', color: { argb: 'FF111111' } },
         };
-        if (colNum >= 5 && colNum <= 11) {
+        if (colNum >= 5 && colNum <= 13 && typeof cell.value === 'number') {
           cell.numFmt = '#,##0.00';
           cell.alignment = { vertical: 'middle', horizontal: 'left' };
         } else {
@@ -881,7 +898,9 @@ async function startServer() {
       const headers = [
         'رقم التقرير', 'التاريخ', 'الفرع', 'الموظف',
         'الكاش (ر.س)', 'الشبكة (ر.س)', 'إجمالي المبيعات (ر.س)',
-        'المصروفات (ر.س)', 'صافي المبيعات (ر.س)', 'الإيداع (ر.س)', 'فرق الإيداع (ر.س)',
+        'المصروفات (ر.س)', 'صافي المبيعات (ر.س)',
+        'كاش اليوم السابق (ر.س)', 'المطلوب للإيداع (ر.س)',
+        'الإيداع الفعلي (ر.س)', 'المرحّل لليوم التالي (ر.س)',
         'الحالة', 'ملاحظات',
       ];
       const lines = [headers.map(escapeCsvCell).join(',')];
@@ -892,12 +911,25 @@ async function startServer() {
         const deposit = Math.round(Number(r.deposit || 0) * 100);
         const total = cash + card;
         const net = total - expenses;
-        const diff = cash - deposit;
+        const prevCarry =
+          typeof r.previousCashBalance === 'number' && Number.isFinite(r.previousCashBalance)
+            ? Math.round(r.previousCashBalance * 100)
+            : 0;
+        const requiredDeposit =
+          typeof r.requiredDeposit === 'number' && Number.isFinite(r.requiredDeposit)
+            ? Math.round(r.requiredDeposit * 100)
+            : prevCarry + cash - expenses;
+        const carriedOver =
+          typeof r.carriedOverBalance === 'number' && Number.isFinite(r.carriedOverBalance)
+            ? Math.round(r.carriedOverBalance * 100)
+            : requiredDeposit - deposit;
         lines.push(
           [
             r.reportId, r.reportDate, r.branchName, r.employeeName,
             (cash / 100).toFixed(2), (card / 100).toFixed(2), (total / 100).toFixed(2),
-            (expenses / 100).toFixed(2), (net / 100).toFixed(2), (deposit / 100).toFixed(2), (diff / 100).toFixed(2),
+            (expenses / 100).toFixed(2), (net / 100).toFixed(2),
+            (prevCarry / 100).toFixed(2), (requiredDeposit / 100).toFixed(2),
+            (deposit / 100).toFixed(2), (carriedOver / 100).toFixed(2),
             STATUS_LABELS_AR[r.status] || r.status, r.notes || '',
           ]
             .map(escapeCsvCell)

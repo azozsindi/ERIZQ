@@ -25,6 +25,7 @@ import { fetchReportsForUser } from '../services/reportService';
 import { Branch, DailyReport } from '../types/erizq';
 import {
   ARABIC_MONTHS,
+  computeBranchCashLedger,
   formatSARFromHalalas,
   getRiyadhMonthIso,
   getRiyadhYear,
@@ -95,8 +96,59 @@ export function MonthlyReports() {
     });
   }, [reports, prevMonthKey, selectedBranchId]);
 
+  const ledgerMap = useMemo(() => computeBranchCashLedger(reports), [reports]);
+
+  const branchSummaryRows = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        branchId: string;
+        branchName: string;
+        count: number;
+        cash: number;
+        card: number;
+        totalSales: number;
+        expenses: number;
+        netSales: number;
+        deposit: number;
+        latestDate: string;
+        closingCarryover: number;
+      }
+    >();
+    monthReports.forEach((r) => {
+      const cur = map.get(r.branchId) || {
+        branchId: r.branchId,
+        branchName: r.branchName,
+        count: 0,
+        cash: 0,
+        card: 0,
+        totalSales: 0,
+        expenses: 0,
+        netSales: 0,
+        deposit: 0,
+        latestDate: '',
+        closingCarryover: 0,
+      };
+      cur.count += 1;
+      cur.cash += r.cashHalalas;
+      cur.card += r.cardHalalas;
+      cur.totalSales += r.totalSalesHalalas;
+      cur.expenses += r.expensesHalalas;
+      cur.netSales += r.netSalesHalalas;
+      cur.deposit += r.depositHalalas;
+      if (r.reportDate >= cur.latestDate) {
+        cur.latestDate = r.reportDate;
+        cur.closingCarryover =
+          ledgerMap.get(r.reportId)?.carriedOverBalanceHalalas ??
+          r.cashHalalas - r.expensesHalalas - r.depositHalalas;
+      }
+      map.set(r.branchId, cur);
+    });
+    return Array.from(map.values()).sort((a, b) => b.totalSales - a.totalSales);
+  }, [monthReports, ledgerMap]);
+
   const totals = useMemo(() => {
-    return monthReports.reduce(
+    const base = monthReports.reduce(
       (acc, r) => ({
         cash: acc.cash + r.cashHalalas,
         card: acc.card + r.cardHalalas,
@@ -104,11 +156,12 @@ export function MonthlyReports() {
         deposit: acc.deposit + r.depositHalalas,
         totalSales: acc.totalSales + r.totalSalesHalalas,
         netSales: acc.netSales + r.netSalesHalalas,
-        depositDiff: acc.depositDiff + r.depositDifferenceHalalas,
       }),
-      { cash: 0, card: 0, expenses: 0, deposit: 0, totalSales: 0, netSales: 0, depositDiff: 0 },
+      { cash: 0, card: 0, expenses: 0, deposit: 0, totalSales: 0, netSales: 0 },
     );
-  }, [monthReports]);
+    const closingCarryover = branchSummaryRows.reduce((sum, row) => sum + row.closingCarryover, 0);
+    return { ...base, closingCarryover };
+  }, [monthReports, branchSummaryRows]);
 
   const prevTotalSales = useMemo(
     () => prevMonthReports.reduce((sum, r) => sum + r.totalSalesHalalas, 0),
@@ -138,48 +191,6 @@ export function MonthlyReports() {
       }));
   }, [monthReports]);
 
-  const branchSummaryRows = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        branchId: string;
-        branchName: string;
-        count: number;
-        cash: number;
-        card: number;
-        totalSales: number;
-        expenses: number;
-        netSales: number;
-        deposit: number;
-        depositDiff: number;
-      }
-    >();
-    monthReports.forEach((r) => {
-      const cur = map.get(r.branchId) || {
-        branchId: r.branchId,
-        branchName: r.branchName,
-        count: 0,
-        cash: 0,
-        card: 0,
-        totalSales: 0,
-        expenses: 0,
-        netSales: 0,
-        deposit: 0,
-        depositDiff: 0,
-      };
-      cur.count += 1;
-      cur.cash += r.cashHalalas;
-      cur.card += r.cardHalalas;
-      cur.totalSales += r.totalSalesHalalas;
-      cur.expenses += r.expensesHalalas;
-      cur.netSales += r.netSalesHalalas;
-      cur.deposit += r.depositHalalas;
-      cur.depositDiff += r.depositDifferenceHalalas;
-      map.set(r.branchId, cur);
-    });
-    return Array.from(map.values()).sort((a, b) => b.totalSales - a.totalSales);
-  }, [monthReports]);
-
   const availableYears = useMemo(() => {
     const set = new Set<number>([getRiyadhYear(), getRiyadhYear() - 1]);
     reports.forEach((r) => set.add(r.reportYear));
@@ -197,6 +208,7 @@ export function MonthlyReports() {
     dateRangeLabel: `${monthArabicLabel} ${selectedYear}`,
     branchLabel,
     reports: monthReports,
+    allReports: reports,
   };
 
   return (
@@ -339,15 +351,21 @@ export function MonthlyReports() {
             ),
           },
           {
-            label: 'الإيداعات الشهرية وفوارقها',
+            label: 'الإيداعات الشهرية والرصيد المرحّل',
             value: formatSARFromHalalas(totals.deposit),
             sub: (
               <span
                 className={`font-mono text-xs font-medium ${
-                  totals.depositDiff !== 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                  totals.closingCarryover > 0
+                    ? 'text-[#8F7748]'
+                    : totals.closingCarryover < 0
+                      ? 'text-[#B91C1C]'
+                      : 'text-[#15803D]'
                 }`}
               >
-                فرق الإيداع: {formatSARFromHalalas(totals.depositDiff)}
+                {totals.closingCarryover === 0
+                  ? 'كامل الرصيد مودع بنهاية الشهر'
+                  : `الرصيد المرحّل: ${formatSARFromHalalas(totals.closingCarryover)}`}
               </span>
             ),
           },
@@ -440,7 +458,7 @@ export function MonthlyReports() {
                 <th className="px-3 py-3 font-semibold">المصروفات</th>
                 <th className="px-3 py-3 font-semibold">صافي المبيعات</th>
                 <th className="px-3 py-3 font-semibold">الإيداعات</th>
-                <th className="px-4 py-3 font-semibold">فرق الإيداع</th>
+                <th className="px-4 py-3 font-semibold">الرصيد المرحّل</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E3DC]">
@@ -463,11 +481,15 @@ export function MonthlyReports() {
                     <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">{formatSARFromHalalas(row.deposit, false)}</td>
                     <td
                       className={`px-4 py-3 font-mono tabular-nums ${
-                        row.depositDiff !== 0 ? 'font-bold text-[#B91C1C]' : 'text-[#6E6A63]'
+                        row.closingCarryover > 0
+                          ? 'font-bold text-[#8F7748]'
+                          : row.closingCarryover < 0
+                            ? 'font-bold text-[#B91C1C]'
+                            : 'text-[#15803D]'
                       }`}
                       dir="ltr"
                     >
-                      {formatSARFromHalalas(row.depositDiff, false)}
+                      {formatSARFromHalalas(row.closingCarryover, false)}
                     </td>
                   </tr>
                 ))

@@ -1,5 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
-import { AuditAction, CalculatedFinancials, ReportStatus, UserRole } from '../types/erizq';
+import { AuditAction, CalculatedFinancials, DailyReport, ReportStatus, UserRole } from '../types/erizq';
 
 export const RIYADH_TIMEZONE = 'Asia/Riyadh';
 
@@ -128,6 +128,148 @@ export function calculateFinancialsFromHalalas(
     netSales: netSalesHalalas / 100,
     depositDifference: depositDifferenceHalalas / 100,
   };
+}
+
+export interface CashLedgerEntry {
+  previousCashBalanceHalalas: number;
+  requiredDepositHalalas: number;
+  carriedOverBalanceHalalas: number;
+  previousReportDate: string | null;
+}
+
+/**
+ * Cash deposit & carry-over accounting formula (integer halalas):
+ *   requiredDeposit = previousCashBalance + dailyCash - dailyExpenses
+ *   carriedOverBalance = requiredDeposit - actualDeposit
+ * If no deposit (or a partial deposit) is made today, carriedOverBalance
+ * rolls forward into the next day's previousCashBalance for the same branch.
+ */
+export function computeCashDepositBreakdown(
+  previousCashBalanceHalalas: number,
+  cashHalalas: number,
+  expensesHalalas: number,
+  depositHalalas: number,
+): {
+  previousCashBalanceHalalas: number;
+  requiredDepositHalalas: number;
+  carriedOverBalanceHalalas: number;
+} {
+  const prev = Math.round(previousCashBalanceHalalas || 0);
+  const cash = Math.max(0, Math.round(cashHalalas || 0));
+  const exp = Math.max(0, Math.round(expensesHalalas || 0));
+  const dep = Math.max(0, Math.round(depositHalalas || 0));
+
+  const requiredDepositHalalas = prev + cash - exp;
+  const carriedOverBalanceHalalas = requiredDepositHalalas - dep;
+
+  return {
+    previousCashBalanceHalalas: prev,
+    requiredDepositHalalas,
+    carriedOverBalanceHalalas,
+  };
+}
+
+/**
+ * Computes the chronological per-branch cash carry-over ledger for all provided reports.
+ * Always pass the full unfiltered reports array when available so carry-over balances
+ * remain exact even when viewing a filtered date window.
+ */
+export function computeBranchCashLedger(reports: DailyReport[]): Map<string, CashLedgerEntry> {
+  const byBranch = new Map<string, DailyReport[]>();
+  for (const r of reports) {
+    const list = byBranch.get(r.branchId);
+    if (list) {
+      list.push(r);
+    } else {
+      byBranch.set(r.branchId, [r]);
+    }
+  }
+
+  const ledger = new Map<string, CashLedgerEntry>();
+  byBranch.forEach((branchReports) => {
+    const sorted = [...branchReports].sort((a, b) => a.reportDate.localeCompare(b.reportDate));
+    let runningCarry = 0;
+    let prevDate: string | null = null;
+
+    for (const r of sorted) {
+      const breakdown = computeCashDepositBreakdown(
+        runningCarry,
+        r.cashHalalas,
+        r.expensesHalalas,
+        r.depositHalalas,
+      );
+      ledger.set(r.reportId, {
+        ...breakdown,
+        previousReportDate: prevDate,
+      });
+      runningCarry = breakdown.carriedOverBalanceHalalas;
+      prevDate = r.reportDate;
+    }
+  });
+
+  return ledger;
+}
+
+/**
+ * Computes the cash balance carried over from all reports of a branch strictly before targetDate.
+ */
+export function getCarryoverBeforeDate(
+  branchReports: DailyReport[],
+  targetDate: string,
+): { previousCashBalanceHalalas: number; previousReportDate: string | null } {
+  const prior = branchReports
+    .filter((r) => r.reportDate < targetDate)
+    .sort((a, b) => a.reportDate.localeCompare(b.reportDate));
+
+  let runningCarry = 0;
+  let lastDate: string | null = null;
+
+  for (const r of prior) {
+    const breakdown = computeCashDepositBreakdown(
+      runningCarry,
+      r.cashHalalas,
+      r.expensesHalalas,
+      r.depositHalalas,
+    );
+    runningCarry = breakdown.carriedOverBalanceHalalas;
+    lastDate = r.reportDate;
+  }
+
+  return {
+    previousCashBalanceHalalas: runningCarry,
+    previousReportDate: lastDate,
+  };
+}
+
+/**
+ * Returns the latest carried-over cash balance per branch across all provided reports.
+ */
+export function getLatestBranchCarryoverMap(
+  reports: DailyReport[],
+): Map<string, CashLedgerEntry & { reportDate: string; branchName: string }> {
+  const ledger = computeBranchCashLedger(reports);
+  const latestByBranch = new Map<string, DailyReport>();
+
+  for (const r of reports) {
+    const current = latestByBranch.get(r.branchId);
+    if (!current || r.reportDate > current.reportDate) {
+      latestByBranch.set(r.branchId, r);
+    }
+  }
+
+  const result = new Map<string, CashLedgerEntry & { reportDate: string; branchName: string }>();
+  latestByBranch.forEach((rep, branchId) => {
+    const entry = ledger.get(rep.reportId);
+    if (entry) {
+      result.set(branchId, {
+        ...entry,
+        reportDate: rep.reportDate,
+        branchName: rep.branchName,
+      });
+    }
+  });
+
+  return result;
 }
 
 export function formatSAR(amountInRiyals: number, showCurrency = true): string {

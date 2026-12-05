@@ -25,11 +25,12 @@ import { deleteDailyReport, fetchReportsForUser } from '../services/reportServic
 import { Branch, DailyReport, ReportStatus } from '../types/erizq';
 import {
   ARABIC_MONTHS,
+  computeBranchCashLedger,
   formatRiyadhDateTime,
   formatSARFromHalalas,
 } from '../utils/finance';
 
-type SortKey = 'reportDate' | 'totalSalesHalalas' | 'netSalesHalalas' | 'depositDifferenceHalalas';
+type SortKey = 'reportDate' | 'totalSalesHalalas' | 'netSalesHalalas' | 'carriedOverBalanceHalalas';
 const PAGE_SIZE = 15;
 
 export function DailyReports() {
@@ -94,6 +95,8 @@ export function DailyReports() {
     return Array.from(new Set(reports.map((r) => r.reportYear))).sort((a, b) => b - a);
   }, [reports]);
 
+  const ledgerMap = useMemo(() => computeBranchCashLedger(reports), [reports]);
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return reports
@@ -112,6 +115,11 @@ export function DailyReports() {
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === 'carriedOverBalanceHalalas') {
+          const av = ledgerMap.get(a.reportId)?.carriedOverBalanceHalalas ?? 0;
+          const bv = ledgerMap.get(b.reportId)?.carriedOverBalanceHalalas ?? 0;
+          return sortDir === 'desc' ? bv - av : av - bv;
+        }
         const av = a[sortBy];
         const bv = b[sortBy];
         if (typeof av === 'string' && typeof bv === 'string') {
@@ -121,6 +129,7 @@ export function DailyReports() {
       });
   }, [
     reports,
+    ledgerMap,
     searchTerm,
     branchFilter,
     statusFilter,
@@ -149,9 +158,8 @@ export function DailyReports() {
         deposit: acc.deposit + r.depositHalalas,
         total: acc.total + r.totalSalesHalalas,
         net: acc.net + r.netSalesHalalas,
-        diff: acc.diff + r.depositDifferenceHalalas,
       }),
-      { cash: 0, card: 0, expenses: 0, deposit: 0, total: 0, net: 0, diff: 0 },
+      { cash: 0, card: 0, expenses: 0, deposit: 0, total: 0, net: 0 },
     );
   }, [filtered]);
 
@@ -168,6 +176,7 @@ export function DailyReports() {
         ? 'جميع الفروع'
         : branches.find((b) => b.branchId === branchFilter)?.branchName || 'فرع محدد',
     reports: filtered,
+    allReports: reports,
   };
 
   const handleExcel = async () => {
@@ -373,7 +382,7 @@ export function DailyReports() {
               <option value="reportDate">ترتيب حسب التاريخ</option>
               <option value="totalSalesHalalas">ترتيب حسب إجمالي المبيعات</option>
               <option value="netSalesHalalas">ترتيب حسب صافي المبيعات</option>
-              <option value="depositDifferenceHalalas">ترتيب حسب فرق الإيداع</option>
+              <option value="carriedOverBalanceHalalas">ترتيب حسب الرصيد المرحّل</option>
             </select>
             <button
               type="button"
@@ -410,7 +419,11 @@ export function DailyReports() {
               لا توجد تقارير مطابقة لمعايير البحث والتصفية الحالية.
             </div>
           ) : (
-            paginated.map((r) => (
+            paginated.map((r) => {
+              const entry = ledgerMap.get(r.reportId);
+              const reqDep = entry?.requiredDepositHalalas ?? r.cashHalalas - r.expensesHalalas;
+              const carried = entry?.carriedOverBalanceHalalas ?? reqDep - r.depositHalalas;
+              return (
               <div key={r.reportId} className="p-4">
                 <Link to={`/reports/${r.reportId}`} className="block">
                   <div className="flex items-start justify-between gap-3">
@@ -431,20 +444,20 @@ export function DailyReports() {
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#6E6A63]">صافي المبيعات</span>
-                      <span className="mt-0.5 block font-mono font-bold text-[#15803D] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(r.netSalesHalalas, false)}
+                      <span className="block text-[10px] text-[#6E6A63]">المطلوب للإيداع</span>
+                      <span className="mt-0.5 block font-mono font-bold text-[#161513] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(reqDep, false)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#6E6A63]">فرق الإيداع</span>
+                      <span className="block text-[10px] text-[#6E6A63]">المرحّل للتالي</span>
                       <span
                         className={`mt-0.5 block font-mono font-semibold tabular-nums ${
-                          r.depositDifferenceHalalas !== 0 ? 'text-[#B91C1C]' : 'text-[#6E6A63]'
+                          carried > 0 ? 'text-[#8F7748]' : carried < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
                         }`}
                         dir="ltr"
                       >
-                        {formatSARFromHalalas(r.depositDifferenceHalalas, false)}
+                        {formatSARFromHalalas(carried, false)}
                       </span>
                     </div>
                   </div>
@@ -476,13 +489,14 @@ export function DailyReports() {
                   )}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 
         {/* Desktop Table View (md+) */}
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[1040px] text-right text-xs">
+          <table className="w-full min-w-[1180px] text-right text-xs">
             <thead>
               <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
                 <th className="px-4 py-3 font-semibold">التاريخ / الرقم</th>
@@ -493,8 +507,10 @@ export function DailyReports() {
                 <th className="px-3 py-3 font-semibold">إجمالي المبيعات</th>
                 <th className="px-3 py-3 font-semibold">المصروفات</th>
                 <th className="px-3 py-3 font-semibold">صافي المبيعات</th>
+                <th className="px-3 py-3 font-semibold">السابق (مرحّل)</th>
+                <th className="px-3 py-3 font-semibold">المطلوب للإيداع</th>
                 <th className="px-3 py-3 font-semibold">الإيداع</th>
-                <th className="px-3 py-3 font-semibold">فرق الإيداع</th>
+                <th className="px-3 py-3 font-semibold">المرحّل للتالي</th>
                 <th className="px-3 py-3 font-semibold">الحالة</th>
                 <th className="px-4 py-3 font-semibold">إجراء</th>
               </tr>
@@ -503,19 +519,24 @@ export function DailyReports() {
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
-                    <td colSpan={12} className="px-4 py-4">
+                    <td colSpan={14} className="px-4 py-4">
                       <div className="h-4 w-full animate-pulse rounded bg-[#F6F5F2]" />
                     </td>
                   </tr>
                 ))
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-12 text-center text-sm text-[#6E6A63]">
+                  <td colSpan={14} className="px-4 py-12 text-center text-sm text-[#6E6A63]">
                     لا توجد تقارير مطابقة لمعايير البحث والتصفية الحالية.
                   </td>
                 </tr>
               ) : (
-                paginated.map((r) => (
+                paginated.map((r) => {
+                  const entry = ledgerMap.get(r.reportId);
+                  const prevBal = entry?.previousCashBalanceHalalas ?? 0;
+                  const reqDep = entry?.requiredDepositHalalas ?? r.cashHalalas - r.expensesHalalas;
+                  const carried = entry?.carriedOverBalanceHalalas ?? reqDep - r.depositHalalas;
+                  return (
                   <tr key={r.reportId} className="transition-colors hover:bg-[#F6F5F2]/80">
                     <td className="px-4 py-3">
                       <div className="font-mono font-semibold text-[#161513] tabular-nums">{r.reportDate}</div>
@@ -543,16 +564,26 @@ export function DailyReports() {
                     <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#15803D]" dir="ltr">
                       {formatSARFromHalalas(r.netSalesHalalas, false)}
                     </td>
+                    <td className="px-3 py-3 font-mono tabular-nums text-[#6E6A63]" dir="ltr">
+                      {formatSARFromHalalas(prevBal, false)}
+                    </td>
+                    <td className="px-3 py-3 font-mono font-semibold tabular-nums text-[#111111]" dir="ltr">
+                      {formatSARFromHalalas(reqDep, false)}
+                    </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-[#161513]" dir="ltr">
                       {formatSARFromHalalas(r.depositHalalas, false)}
                     </td>
                     <td
                       className={`px-3 py-3 font-mono tabular-nums ${
-                        r.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#B91C1C]' : 'text-[#6E6A63]'
+                        carried > 0
+                          ? 'font-semibold text-[#8F7748]'
+                          : carried < 0
+                            ? 'font-semibold text-[#B91C1C]'
+                            : 'text-[#15803D]'
                       }`}
                       dir="ltr"
                     >
-                      {formatSARFromHalalas(r.depositDifferenceHalalas, false)}
+                      {formatSARFromHalalas(carried, false)}
                     </td>
                     <td className="px-3 py-3">
                       <ReportStatusText status={r.status} />
@@ -586,7 +617,8 @@ export function DailyReports() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

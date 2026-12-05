@@ -352,6 +352,30 @@ export async function fetchReportById(reportId: string): Promise<DailyReport | n
   }
 }
 
+/**
+ * Fetches chronological reports for a single branch to compute exact carried-over cash balances.
+ * Uses only where('branchId', '==', branchId) to avoid composite Firestore index requirements.
+ */
+export async function fetchBranchReportsForCarryover(
+  branchId: string,
+  maxResults = 500,
+): Promise<DailyReport[]> {
+  if (!branchId) return [];
+  try {
+    const q = query(
+      collection(db, 'dailyReports'),
+      where('branchId', '==', branchId),
+      limit(maxResults),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as DailyReport)
+      .sort((a, b) => a.reportDate.localeCompare(b.reportDate));
+  } catch {
+    return [];
+  }
+}
+
 export interface AmendReportInput {
   cash: number;
   card: number;

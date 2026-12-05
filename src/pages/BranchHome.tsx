@@ -18,6 +18,7 @@ import { parseArabicError } from '../services/firestoreError';
 import { fetchReportsForUser } from '../services/reportService';
 import { Branch, DailyReport } from '../types/erizq';
 import {
+  computeBranchCashLedger,
   formatArabicDate,
   formatRiyadhTimeOnly,
   formatSARFromHalalas,
@@ -63,6 +64,14 @@ export function BranchHome() {
     [reports, todayIso],
   );
 
+  const ledgerMap = useMemo(() => computeBranchCashLedger(reports), [reports]);
+
+  const currentCarryoverHalalas = useMemo(() => {
+    if (reports.length === 0) return 0;
+    const latest = [...reports].sort((a, b) => b.reportDate.localeCompare(a.reportDate))[0];
+    return ledgerMap.get(latest.reportId)?.carriedOverBalanceHalalas ?? 0;
+  }, [reports, ledgerMap]);
+
   const monthStats = useMemo(() => {
     const monthReports = reports.filter((r) => r.reportMonth === currentMonthIso);
     return monthReports.reduce(
@@ -70,9 +79,8 @@ export function BranchHome() {
         count: acc.count + 1,
         totalSales: acc.totalSales + r.totalSalesHalalas,
         netSales: acc.netSales + r.netSalesHalalas,
-        depositDiff: acc.depositDiff + r.depositDifferenceHalalas,
       }),
-      { count: 0, totalSales: 0, netSales: 0, depositDiff: 0 },
+      { count: 0, totalSales: 0, netSales: 0 },
     );
   }, [reports, currentMonthIso]);
 
@@ -218,18 +226,27 @@ export function BranchHome() {
         </div>
 
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5">
-          <p className="text-xs font-medium text-[#6E6A63]">التقارير المرسلة هذا الشهر</p>
+          <p className="text-xs font-medium text-[#6E6A63]">الرصيد المرحّل الحالي للإيداع</p>
           {loading ? (
-            <div className="mt-2.5 h-7 w-16 animate-pulse rounded bg-[#F6F5F2]" />
+            <div className="mt-2.5 h-7 w-24 animate-pulse rounded bg-[#F6F5F2]" />
           ) : (
-            <p className="mt-2 font-mono text-xl font-bold text-[#8F7748] tabular-nums">
-              {monthStats.count}
+            <p
+              className={`mt-2 font-mono text-xl font-bold tabular-nums ${
+                currentCarryoverHalalas > 0
+                  ? 'text-[#8F7748]'
+                  : currentCarryoverHalalas < 0
+                    ? 'text-[#B91C1C]'
+                    : 'text-[#15803D]'
+              }`}
+              dir="ltr"
+            >
+              {formatSARFromHalalas(currentCarryoverHalalas)}
             </p>
           )}
           <p className="mt-1.5 text-[11px] text-[#6E6A63]">
-            {monthStats.depositDiff === 0
-              ? 'الإيداعات مطابقة تماماً للكاش'
-              : `فرق إيداع تراكمي: ${formatSARFromHalalas(monthStats.depositDiff)}`}
+            {currentCarryoverHalalas === 0
+              ? `كامل الرصيد مودع · ${monthStats.count} تقرير هذا الشهر`
+              : `يُضاف تلقائياً لكاش التقرير القادم · ${monthStats.count} تقرير هذا الشهر`}
           </p>
         </div>
       </section>
@@ -311,14 +328,19 @@ export function BranchHome() {
                     <th className="py-3 font-semibold">الكاش</th>
                     <th className="py-3 font-semibold">الشبكة</th>
                     <th className="py-3 font-semibold">إجمالي المبيعات</th>
-                    <th className="py-3 font-semibold">صافي المبيعات</th>
-                    <th className="py-3 font-semibold">فرق الإيداع</th>
+                    <th className="py-3 font-semibold">المطلوب للإيداع</th>
+                    <th className="py-3 font-semibold">الإيداع</th>
+                    <th className="py-3 font-semibold">المرحّل للتالي</th>
                     <th className="py-3 font-semibold">الحالة</th>
                     <th className="py-3 font-semibold">إجراء</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECE7DD]">
-                  {reports.slice(0, 7).map((rep) => (
+                  {reports.slice(0, 7).map((rep) => {
+                    const entry = ledgerMap.get(rep.reportId);
+                    const reqDep = entry?.requiredDepositHalalas ?? rep.cashHalalas - rep.expensesHalalas;
+                    const carried = entry?.carriedOverBalanceHalalas ?? reqDep - rep.depositHalalas;
+                    return (
                     <tr key={rep.reportId} className="transition-colors hover:bg-[#FAF7F0]">
                       <td className="py-3.5 font-mono font-medium text-[#161513] tabular-nums">
                         <Link to={`/reports/${rep.reportId}`} className="hover:text-[#8F7748] hover:underline">
@@ -334,16 +356,23 @@ export function BranchHome() {
                       <td className="py-3.5 font-mono font-semibold text-[#161513] tabular-nums" dir="ltr">
                         {formatSARFromHalalas(rep.totalSalesHalalas)}
                       </td>
-                      <td className="py-3.5 font-mono text-[#15803D] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.netSalesHalalas)}
+                      <td className="py-3.5 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(reqDep)}
+                      </td>
+                      <td className="py-3.5 font-mono text-[#161513] tabular-nums" dir="ltr">
+                        {formatSARFromHalalas(rep.depositHalalas)}
                       </td>
                       <td
                         className={`py-3.5 font-mono tabular-nums ${
-                          rep.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#B91C1C]' : 'text-[#6E6A63]'
+                          carried > 0
+                            ? 'font-semibold text-[#8F7748]'
+                            : carried < 0
+                              ? 'font-semibold text-[#B91C1C]'
+                              : 'text-[#15803D]'
                         }`}
                         dir="ltr"
                       >
-                        {formatSARFromHalalas(rep.depositDifferenceHalalas)}
+                        {formatSARFromHalalas(carried)}
                       </td>
                       <td className="py-3.5">
                         <ReportStatusText status={rep.status} />
@@ -364,7 +393,8 @@ export function BranchHome() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

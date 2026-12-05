@@ -18,7 +18,12 @@ import { useToast } from '../contexts/ToastContext';
 import { parseArabicError } from '../services/firestoreError';
 import { fetchReportsForUser } from '../services/reportService';
 import { DailyReport } from '../types/erizq';
-import { ARABIC_MONTHS, formatSARFromHalalas, getRiyadhYear } from '../utils/finance';
+import {
+  ARABIC_MONTHS,
+  computeBranchCashLedger,
+  formatSARFromHalalas,
+  getRiyadhYear,
+} from '../utils/finance';
 
 export function FinancialAnalysis() {
   const { profile } = useAuth();
@@ -108,12 +113,26 @@ export function FinancialAnalysis() {
       .sort((a, b) => b.ratio - a.ratio);
   }, [yearReports]);
 
-  // Deposit discrepancies log
-  const depositDiscrepancies = useMemo(() => {
+  const ledgerMap = useMemo(() => computeBranchCashLedger(reports), [reports]);
+
+  // Carried-over cash balance log
+  const carriedOverLog = useMemo(() => {
     return yearReports
-      .filter((r) => r.depositDifferenceHalalas !== 0)
-      .sort((a, b) => Math.abs(b.depositDifferenceHalalas) - Math.abs(a.depositDifferenceHalalas));
-  }, [yearReports]);
+      .map((r) => {
+        const entry = ledgerMap.get(r.reportId);
+        const requiredDepositHalalas =
+          entry?.requiredDepositHalalas ?? r.cashHalalas - r.expensesHalalas;
+        const carriedOverBalanceHalalas =
+          entry?.carriedOverBalanceHalalas ?? requiredDepositHalalas - r.depositHalalas;
+        return {
+          report: r,
+          requiredDepositHalalas,
+          carriedOverBalanceHalalas,
+        };
+      })
+      .filter((item) => item.carriedOverBalanceHalalas !== 0)
+      .sort((a, b) => Math.abs(b.carriedOverBalanceHalalas) - Math.abs(a.carriedOverBalanceHalalas));
+  }, [yearReports, ledgerMap]);
 
   return (
     <div className="space-y-6">
@@ -241,15 +260,15 @@ export function FinancialAnalysis() {
 
             <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
               <h3 className="text-sm font-bold text-[#161513]">
-                تحليل فوارق الإيداع البنكي ({depositDiscrepancies.length} حالة)
+                سجل الأرصدة المرحّلة للإيداع ({carriedOverLog.length} تقرير)
               </h3>
               <p className="mt-0.5 text-xs text-[#6E6A63]">
-                التقارير التي تختلف فيها قيمة الإيداع البنكي عن مبيعات الكاش
+                التقارير التي تبقى فيها رصيد نقدي مرحّل لليوم التالي (الإيداع المطلوب − الإيداع الفعلي)
               </p>
 
-              {depositDiscrepancies.length === 0 ? (
+              {carriedOverLog.length === 0 ? (
                 <div className="mt-4 rounded-lg bg-[#F6F5F2] py-8 text-center text-xs font-medium text-[#15803D]">
-                  ممتاز — جميع تقارير عام {selectedYear} مطابقة في الإيداع البنكي دون أي فروقات.
+                  ممتاز — جميع تقارير عام {selectedYear} تم إيداع أرصدتها النقدية بالكامل دون ترحيل.
                 </div>
               ) : (
                 <div className="mt-4 overflow-x-auto">
@@ -258,13 +277,13 @@ export function FinancialAnalysis() {
                       <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
                         <th className="py-2 font-semibold">التاريخ</th>
                         <th className="py-2 font-semibold">الفرع</th>
-                        <th className="py-2 font-semibold">الكاش</th>
-                        <th className="py-2 font-semibold">الإيداع</th>
-                        <th className="py-2 font-semibold">الفرق</th>
+                        <th className="py-2 font-semibold">المطلوب للإيداع</th>
+                        <th className="py-2 font-semibold">الإيداع الفعلي</th>
+                        <th className="py-2 font-semibold">الرصيد المرحّل</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E6E3DC]">
-                      {depositDiscrepancies.slice(0, 10).map((r) => (
+                      {carriedOverLog.slice(0, 10).map(({ report: r, requiredDepositHalalas, carriedOverBalanceHalalas }) => (
                         <tr key={r.reportId} className="hover:bg-[#F6F5F2]/70">
                           <td className="py-2.5 font-mono text-[#6E6A63]">{r.reportDate}</td>
                           <td className="py-2.5 font-medium text-[#161513]">
@@ -272,14 +291,19 @@ export function FinancialAnalysis() {
                               {r.branchName}
                             </Link>
                           </td>
-                          <td className="py-2.5 font-mono tabular-nums" dir="ltr">
-                            {formatSARFromHalalas(r.cashHalalas, false)}
+                          <td className="py-2.5 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
+                            {formatSARFromHalalas(requiredDepositHalalas, false)}
                           </td>
                           <td className="py-2.5 font-mono tabular-nums" dir="ltr">
                             {formatSARFromHalalas(r.depositHalalas, false)}
                           </td>
-                          <td className="py-2.5 font-mono font-bold text-[#B91C1C] tabular-nums" dir="ltr">
-                            {formatSARFromHalalas(r.depositDifferenceHalalas)}
+                          <td
+                            className={`py-2.5 font-mono font-bold tabular-nums ${
+                              carriedOverBalanceHalalas > 0 ? 'text-[#8F7748]' : 'text-[#B91C1C]'
+                            }`}
+                            dir="ltr"
+                          >
+                            {formatSARFromHalalas(carriedOverBalanceHalalas)}
                           </td>
                         </tr>
                       ))}

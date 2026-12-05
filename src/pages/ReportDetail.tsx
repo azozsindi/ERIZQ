@@ -23,6 +23,7 @@ import {
   approveSubmittedReport,
   branchEditReport,
   deleteDailyReport,
+  fetchBranchReportsForCarryover,
   fetchReportById,
   rejectPendingAmendment,
   requestReportAmendment,
@@ -31,9 +32,11 @@ import { AuditLog, DailyReport } from '../types/erizq';
 import {
   AUDIT_ACTION_LABELS,
   calculateFinancialsFromHalalas,
+  computeCashDepositBreakdown,
   formatArabicDate,
   formatRiyadhDateTime,
   formatSARFromHalalas,
+  getCarryoverBeforeDate,
   parseMoneyToHalalas,
 } from '../utils/finance';
 
@@ -45,6 +48,7 @@ export function ReportDetail() {
   const { notify } = useToast();
 
   const [report, setReport] = useState<DailyReport | null>(null);
+  const [branchHistory, setBranchHistory] = useState<DailyReport[]>([]);
   const [history, setHistory] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -72,8 +76,12 @@ export function ReportDetail() {
         setExpStr(String(rep.expenses));
         setDepStr(String(rep.deposit));
         setNotesStr(rep.notes);
+        const [bReports, logs] = await Promise.all([
+          fetchBranchReportsForCarryover(rep.branchId),
+          profile?.role === 'admin' ? fetchAuditLogsForReport(rep.reportId) : Promise.resolve([]),
+        ]);
+        setBranchHistory(bReports);
         if (profile?.role === 'admin') {
-          const logs = await fetchAuditLogsForReport(rep.reportId);
           setHistory(logs);
         }
       }
@@ -99,6 +107,49 @@ export function ReportDetail() {
       ),
     [cashStr, cardStr, expStr, depStr],
   );
+
+  const carryoverInfo = useMemo(() => {
+    if (!report) return { previousCashBalanceHalalas: 0, previousReportDate: null };
+    return getCarryoverBeforeDate(branchHistory, report.reportDate);
+  }, [branchHistory, report]);
+
+  const currentDepositCalc = useMemo(() => {
+    if (!report) {
+      return { previousCashBalanceHalalas: 0, requiredDepositHalalas: 0, carriedOverBalanceHalalas: 0 };
+    }
+    return computeCashDepositBreakdown(
+      carryoverInfo.previousCashBalanceHalalas,
+      report.cashHalalas,
+      report.expensesHalalas,
+      report.depositHalalas,
+    );
+  }, [carryoverInfo.previousCashBalanceHalalas, report]);
+
+  const previewDepositCalc = useMemo(
+    () =>
+      computeCashDepositBreakdown(
+        carryoverInfo.previousCashBalanceHalalas,
+        previewCalc.cashHalalas,
+        previewCalc.expensesHalalas,
+        previewCalc.depositHalalas,
+      ),
+    [
+      carryoverInfo.previousCashBalanceHalalas,
+      previewCalc.cashHalalas,
+      previewCalc.expensesHalalas,
+      previewCalc.depositHalalas,
+    ],
+  );
+
+  const pendingDepositCalc = useMemo(() => {
+    if (!report?.pendingAmendment) return null;
+    return computeCashDepositBreakdown(
+      carryoverInfo.previousCashBalanceHalalas,
+      report.pendingAmendment.cashHalalas,
+      report.pendingAmendment.expensesHalalas,
+      report.pendingAmendment.depositHalalas,
+    );
+  }, [carryoverInfo.previousCashBalanceHalalas, report]);
 
   if (loading) {
     return (
@@ -282,6 +333,7 @@ export function ReportDetail() {
                 dateRangeLabel: report.reportDate,
                 branchLabel: report.branchName,
                 reports: [report],
+                allReports: branchHistory.length > 0 ? branchHistory : [report],
               })
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
@@ -363,8 +415,18 @@ export function ReportDetail() {
                       { label: 'إجمالي المبيعات', cur: report.totalSalesHalalas, req: report.pendingAmendment.totalSalesHalalas },
                       { label: 'المصروفات', cur: report.expensesHalalas, req: report.pendingAmendment.expensesHalalas },
                       { label: 'صافي المبيعات', cur: report.netSalesHalalas, req: report.pendingAmendment.netSalesHalalas },
-                      { label: 'الإيداع', cur: report.depositHalalas, req: report.pendingAmendment.depositHalalas },
-                      { label: 'فرق الإيداع', cur: report.depositDifferenceHalalas, req: report.pendingAmendment.depositDifferenceHalalas },
+                      { label: 'كاش اليوم السابق (مرحّل)', cur: currentDepositCalc.previousCashBalanceHalalas, req: currentDepositCalc.previousCashBalanceHalalas },
+                      {
+                        label: 'الإيداع المطلوب (السابق + الكاش − المصروف)',
+                        cur: currentDepositCalc.requiredDepositHalalas,
+                        req: pendingDepositCalc?.requiredDepositHalalas ?? currentDepositCalc.requiredDepositHalalas,
+                      },
+                      { label: 'الإيداع الفعلي', cur: report.depositHalalas, req: report.pendingAmendment.depositHalalas },
+                      {
+                        label: 'الرصيد المرحّل لليوم التالي',
+                        cur: currentDepositCalc.carriedOverBalanceHalalas,
+                        req: pendingDepositCalc?.carriedOverBalanceHalalas ?? currentDepositCalc.carriedOverBalanceHalalas,
+                      },
                     ].map((row) => (
                       <tr key={row.label}>
                         <td className="py-2.5 font-medium text-[#161513]">{row.label}</td>
@@ -439,13 +501,24 @@ export function ReportDetail() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'الكاش (ر.س)', value: cashStr, set: setCashStr },
-              { label: 'الشبكة (ر.س)', value: cardStr, set: setCardStr },
-              { label: 'المصروفات (ر.س)', value: expStr, set: setExpStr },
-              { label: 'الإيداع (ر.س)', value: depStr, set: setDepStr },
+              { label: 'الكاش (ر.س)', value: cashStr, set: setCashStr, isDeposit: false },
+              { label: 'الشبكة (ر.س)', value: cardStr, set: setCardStr, isDeposit: false },
+              { label: 'المصروفات (ر.س)', value: expStr, set: setExpStr, isDeposit: false },
+              { label: 'الإيداع الفعلي (ر.س)', value: depStr, set: setDepStr, isDeposit: true },
             ].map((f) => (
               <div key={f.label}>
-                <label className="mb-1.5 block text-xs font-semibold text-[#161513]">{f.label}</label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#161513]">{f.label}</label>
+                  {f.isDeposit && previewDepositCalc.requiredDepositHalalas > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDepStr((previewDepositCalc.requiredDepositHalalas / 100).toFixed(2))}
+                      className="text-[11px] font-semibold text-[#8F7748] hover:underline"
+                    >
+                      تعبئة المطلوب
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="0.01"
@@ -460,7 +533,7 @@ export function ReportDetail() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 rounded-lg bg-[#F6F5F2] p-4 text-xs sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#F6F5F2] p-4 text-xs sm:grid-cols-4">
             <div>
               <span className="text-[#6E6A63]">إجمالي المبيعات الجديد:</span>
               <p className="mt-1 font-mono text-sm font-bold text-[#111111]" dir="ltr">
@@ -474,9 +547,24 @@ export function ReportDetail() {
               </p>
             </div>
             <div>
-              <span className="text-[#6E6A63]">فرق الإيداع الجديد:</span>
-              <p className="mt-1 font-mono text-sm font-bold text-[#B91C1C]" dir="ltr">
-                {formatSARFromHalalas(previewCalc.depositDifferenceHalalas)}
+              <span className="text-[#6E6A63]">الإيداع المطلوب:</span>
+              <p className="mt-1 font-mono text-sm font-bold text-[#161513]" dir="ltr">
+                {formatSARFromHalalas(previewDepositCalc.requiredDepositHalalas)}
+              </p>
+            </div>
+            <div>
+              <span className="text-[#6E6A63]">الرصيد المرحّل للتالي:</span>
+              <p
+                className={`mt-1 font-mono text-sm font-bold ${
+                  previewDepositCalc.carriedOverBalanceHalalas === 0
+                    ? 'text-[#15803D]'
+                    : previewDepositCalc.carriedOverBalanceHalalas > 0
+                      ? 'text-[#8F7748]'
+                      : 'text-[#B91C1C]'
+                }`}
+                dir="ltr"
+              >
+                {formatSARFromHalalas(previewDepositCalc.carriedOverBalanceHalalas)}
               </p>
             </div>
           </div>
@@ -550,8 +638,29 @@ export function ReportDetail() {
               { label: 'إجمالي المبيعات (كاش + شبكة)', val: report.totalSalesHalalas, orig: report.originalValues.totalSalesHalalas, bold: true },
               { label: 'المصروفات', val: report.expensesHalalas, orig: report.originalValues.expensesHalalas },
               { label: 'صافي المبيعات (إجمالي − مصروفات)', val: report.netSalesHalalas, orig: report.originalValues.netSalesHalalas, bold: true, green: true },
-              { label: 'الإيداع البنكي', val: report.depositHalalas, orig: report.originalValues.depositHalalas },
-              { label: 'فرق الإيداع (كاش − إيداع)', val: report.depositDifferenceHalalas, orig: report.originalValues.depositDifferenceHalalas, warn: report.depositDifferenceHalalas !== 0 },
+              {
+                label: carryoverInfo.previousReportDate
+                  ? `كاش اليوم السابق (مرحّل من ${carryoverInfo.previousReportDate})`
+                  : 'كاش اليوم السابق (مرحّل)',
+                val: currentDepositCalc.previousCashBalanceHalalas,
+                orig: currentDepositCalc.previousCashBalanceHalalas,
+              },
+              {
+                label: 'الإيداع المطلوب (السابق + الكاش − المصروفات)',
+                val: currentDepositCalc.requiredDepositHalalas,
+                orig: currentDepositCalc.requiredDepositHalalas,
+                bold: true,
+              },
+              { label: 'الإيداع البنكي الفعلي', val: report.depositHalalas, orig: report.originalValues.depositHalalas },
+              {
+                label: 'الرصيد المرحّل لليوم التالي (المطلوب − الإيداع)',
+                val: currentDepositCalc.carriedOverBalanceHalalas,
+                orig: currentDepositCalc.carriedOverBalanceHalalas,
+                bold: true,
+                amber: currentDepositCalc.carriedOverBalanceHalalas > 0,
+                warn: currentDepositCalc.carriedOverBalanceHalalas < 0,
+                green: currentDepositCalc.carriedOverBalanceHalalas === 0,
+              },
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between py-3 text-sm">
                 <span className={row.bold ? 'font-bold text-[#161513]' : 'text-[#6E6A63]'}>{row.label}</span>
@@ -561,11 +670,13 @@ export function ReportDetail() {
                     className={`font-mono tabular-nums ${
                       row.warn
                         ? 'font-bold text-[#B91C1C]'
-                        : row.green
-                          ? 'font-bold text-[#15803D]'
-                          : row.bold
-                            ? 'font-bold text-[#111111]'
-                            : 'text-[#161513]'
+                        : row.amber
+                          ? 'font-bold text-[#8F7748]'
+                          : row.green
+                            ? 'font-bold text-[#15803D]'
+                            : row.bold
+                              ? 'font-bold text-[#111111]'
+                              : 'text-[#161513]'
                     }`}
                   >
                     {formatSARFromHalalas(row.val)}

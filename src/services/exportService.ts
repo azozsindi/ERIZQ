@@ -2,6 +2,8 @@ import { toCanvas } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import { DailyReport } from '../types/erizq';
 import {
+  CashLedgerEntry,
+  computeBranchCashLedger,
   formatRiyadhDateTime,
   formatSAR,
   getRiyadhTodayIso,
@@ -17,6 +19,26 @@ export interface ExportContext {
   dateRangeLabel: string;
   branchLabel: string;
   reports: DailyReport[];
+  allReports?: DailyReport[];
+}
+
+function getLedgerForExport(ctx: ExportContext): Map<string, CashLedgerEntry> {
+  const source = ctx.allReports && ctx.allReports.length > 0 ? ctx.allReports : ctx.reports;
+  return computeBranchCashLedger(source);
+}
+
+function resolveRowLedger(r: DailyReport, ledger: Map<string, CashLedgerEntry>) {
+  const entry = ledger.get(r.reportId);
+  const previousCashBalanceHalalas = entry?.previousCashBalanceHalalas ?? 0;
+  const requiredDepositHalalas =
+    entry?.requiredDepositHalalas ?? previousCashBalanceHalalas + r.cashHalalas - r.expensesHalalas;
+  const carriedOverBalanceHalalas =
+    entry?.carriedOverBalanceHalalas ?? requiredDepositHalalas - r.depositHalalas;
+  return {
+    previousCashBalanceHalalas,
+    requiredDepositHalalas,
+    carriedOverBalanceHalalas,
+  };
 }
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -35,7 +57,8 @@ function csvCell(value: string | number): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function buildCsvBlob(reports: DailyReport[]): Blob {
+function buildCsvBlob(ctx: ExportContext): Blob {
+  const ledger = getLedgerForExport(ctx);
   const headers = [
     'التاريخ',
     'الفرع',
@@ -45,28 +68,60 @@ function buildCsvBlob(reports: DailyReport[]): Blob {
     'إجمالي المبيعات',
     'المصروفات',
     'صافي المبيعات',
+    'كاش اليوم السابق (مرحّل)',
+    'المطلوب للإيداع',
     'الإيداع',
-    'فرق الإيداع',
+    'المرحّل لليوم التالي',
     'الحالة',
     'ملاحظات',
   ];
-  const rows = reports.map((r) => [
-    r.reportDate,
-    r.branchName,
-    r.employeeName,
-    r.cash.toFixed(2),
-    r.card.toFixed(2),
-    r.totalSales.toFixed(2),
-    r.expenses.toFixed(2),
-    r.netSales.toFixed(2),
-    r.deposit.toFixed(2),
-    r.depositDifference.toFixed(2),
-    REPORT_STATUS_LABELS[r.status] || r.status,
-    r.notes || '',
-  ]);
+  const rows = ctx.reports.map((r) => {
+    const l = resolveRowLedger(r, ledger);
+    return [
+      r.reportDate,
+      r.branchName,
+      r.employeeName,
+      r.cash.toFixed(2),
+      r.card.toFixed(2),
+      r.totalSales.toFixed(2),
+      r.expenses.toFixed(2),
+      r.netSales.toFixed(2),
+      (l.previousCashBalanceHalalas / 100).toFixed(2),
+      (l.requiredDepositHalalas / 100).toFixed(2),
+      r.deposit.toFixed(2),
+      (l.carriedOverBalanceHalalas / 100).toFixed(2),
+      REPORT_STATUS_LABELS[r.status] || r.status,
+      r.notes || '',
+    ];
+  });
   const content =
     '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   return new Blob([content], { type: 'text/csv;charset=utf-8;' });
+}
+
+function buildExportPayloadRows(ctx: ExportContext) {
+  const ledger = getLedgerForExport(ctx);
+  return ctx.reports.map((r) => {
+    const l = resolveRowLedger(r, ledger);
+    return {
+      reportId: r.reportId,
+      reportDate: r.reportDate,
+      branchName: r.branchName,
+      employeeName: r.employeeName,
+      cash: r.cash,
+      card: r.card,
+      expenses: r.expenses,
+      deposit: r.deposit,
+      totalSales: r.totalSales,
+      netSales: r.netSales,
+      previousCashBalance: l.previousCashBalanceHalalas / 100,
+      requiredDeposit: l.requiredDepositHalalas / 100,
+      carriedOverBalance: l.carriedOverBalanceHalalas / 100,
+      depositDifference: r.depositDifference,
+      status: r.status,
+      notes: r.notes,
+    };
+  });
 }
 
 export async function exportReportsToExcel(ctx: ExportContext): Promise<void> {
@@ -75,50 +130,22 @@ export async function exportReportsToExcel(ctx: ExportContext): Promise<void> {
       title: ctx.title,
       dateRangeLabel: ctx.dateRangeLabel,
       branchLabel: ctx.branchLabel,
-      reports: ctx.reports.map((r) => ({
-        reportId: r.reportId,
-        reportDate: r.reportDate,
-        branchName: r.branchName,
-        employeeName: r.employeeName,
-        cash: r.cash,
-        card: r.card,
-        expenses: r.expenses,
-        deposit: r.deposit,
-        totalSales: r.totalSales,
-        netSales: r.netSales,
-        depositDifference: r.depositDifference,
-        status: r.status,
-        notes: r.notes,
-      })),
+      reports: buildExportPayloadRows(ctx),
     });
     triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.xlsx`);
   } catch {
-    triggerDownload(buildCsvBlob(ctx.reports), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+    triggerDownload(buildCsvBlob(ctx), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
   }
 }
 
 export async function exportReportsToCsv(ctx: ExportContext): Promise<void> {
   try {
     const blob = await apiPostBlob('/api/exports/csv', {
-      reports: ctx.reports.map((r) => ({
-        reportId: r.reportId,
-        reportDate: r.reportDate,
-        branchName: r.branchName,
-        employeeName: r.employeeName,
-        cash: r.cash,
-        card: r.card,
-        expenses: r.expenses,
-        deposit: r.deposit,
-        totalSales: r.totalSales,
-        netSales: r.netSales,
-        depositDifference: r.depositDifference,
-        status: r.status,
-        notes: r.notes,
-      })),
+      reports: buildExportPayloadRows(ctx),
     });
     triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
   } catch {
-    triggerDownload(buildCsvBlob(ctx.reports), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+    triggerDownload(buildCsvBlob(ctx), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
   }
 }
 
@@ -175,6 +202,7 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
 
 async function renderFallbackReportCanvas(
   ctx: ExportContext,
+  ledger: Map<string, CashLedgerEntry>,
   totals: {
     cash: number;
     card: number;
@@ -182,7 +210,7 @@ async function renderFallbackReportCanvas(
     expenses: number;
     net: number;
     deposit: number;
-    diff: number;
+    latestCarried: number;
   },
   issuedAt: string,
   logoSrc: string,
@@ -278,20 +306,22 @@ async function renderFallbackReportCanvas(
     c.fillText(k.value, cx + 18, y + 88);
   });
 
-  // Table Header
+  // Table Header (13 columns summing to 1968px)
   y += kpiHeight + 28;
   const cols = [
-    { label: 'التاريخ', w: 165, align: 'right' as const },
-    { label: 'الفرع', w: 210, align: 'right' as const },
-    { label: 'الحساب', w: 195, align: 'right' as const },
-    { label: 'الكاش', w: 165, align: 'left' as const },
-    { label: 'الشبكة', w: 165, align: 'left' as const },
-    { label: 'الإجمالي', w: 185, align: 'left' as const },
-    { label: 'المصروفات', w: 165, align: 'left' as const },
-    { label: 'الصافي', w: 185, align: 'left' as const },
-    { label: 'الإيداع', w: 165, align: 'left' as const },
-    { label: 'الفرق', w: 165, align: 'left' as const },
-    { label: 'الحالة', w: 203, align: 'right' as const },
+    { label: 'التاريخ', w: 148, align: 'right' as const },
+    { label: 'الفرع', w: 176, align: 'right' as const },
+    { label: 'الحساب', w: 146, align: 'right' as const },
+    { label: 'الكاش', w: 142, align: 'left' as const },
+    { label: 'الشبكة', w: 142, align: 'left' as const },
+    { label: 'الإجمالي', w: 152, align: 'left' as const },
+    { label: 'المصروف', w: 138, align: 'left' as const },
+    { label: 'الصافي', w: 152, align: 'left' as const },
+    { label: 'السابق', w: 142, align: 'left' as const },
+    { label: 'المطلوب', w: 152, align: 'left' as const },
+    { label: 'الإيداع', w: 142, align: 'left' as const },
+    { label: 'المرحّل', w: 152, align: 'left' as const },
+    { label: 'الحالة', w: 184, align: 'right' as const },
   ];
 
   c.fillStyle = '#262421';
@@ -300,9 +330,9 @@ async function renderFallbackReportCanvas(
   cols.forEach((col) => {
     colX -= col.w;
     c.fillStyle = '#FFFFFF';
-    c.font = '600 21px "IBM Plex Sans Arabic", Arial, sans-serif';
+    c.font = '600 19px "IBM Plex Sans Arabic", Arial, sans-serif';
     c.textAlign = col.align;
-    const tx = col.align === 'right' ? colX + col.w - 14 : colX + 14;
+    const tx = col.align === 'right' ? colX + col.w - 10 : colX + 10;
     c.fillText(col.label, tx, y + 34);
   });
   y += tableHeaderHeight;
@@ -313,6 +343,7 @@ async function renderFallbackReportCanvas(
       c.fillStyle = '#FAF9F6';
       c.fillRect(padding, y, width - padding * 2, rowHeight);
     }
+    const l = resolveRowLedger(r, ledger);
     const vals = [
       r.reportDate,
       r.branchName,
@@ -322,8 +353,10 @@ async function renderFallbackReportCanvas(
       formatSAR(r.totalSales, false),
       formatSAR(r.expenses, false),
       formatSAR(r.netSales, false),
+      formatSAR(l.previousCashBalanceHalalas / 100, false),
+      formatSAR(l.requiredDepositHalalas / 100, false),
       formatSAR(r.deposit, false),
-      formatSAR(r.depositDifference, false),
+      formatSAR(l.carriedOverBalanceHalalas / 100, false),
       REPORT_STATUS_LABELS[r.status] || r.status,
     ];
     let rx = width - padding;
@@ -335,15 +368,19 @@ async function renderFallbackReportCanvas(
           ? '#15803D'
           : ci === 6
             ? '#B45309'
-            : ci === 9 && r.depositDifferenceHalalas !== 0
-              ? '#B91C1C'
+            : ci === 11
+              ? l.carriedOverBalanceHalalas > 0
+                ? '#8F7748'
+                : l.carriedOverBalanceHalalas < 0
+                  ? '#B91C1C'
+                  : '#15803D'
               : '#161513';
       c.font =
-        ci >= 3 && ci <= 9
-          ? `${ci === 5 || ci === 7 ? '700' : '500'} 20px "IBM Plex Mono", monospace`
-          : '500 20px "IBM Plex Sans Arabic", Arial, sans-serif';
-      const tx = col.align === 'right' ? rx + col.w - 14 : rx + 14;
-      c.fillText(vals[ci].slice(0, 22), tx, y + 31);
+        ci >= 3 && ci <= 11
+          ? `${ci === 5 || ci === 7 || ci === 9 || ci === 11 ? '700' : '500'} 18px "IBM Plex Mono", monospace`
+          : '500 18px "IBM Plex Sans Arabic", Arial, sans-serif';
+      const tx = col.align === 'right' ? rx + col.w - 10 : rx + 10;
+      c.fillText(vals[ci].slice(0, 20), tx, y + 31);
     });
     c.strokeStyle = '#E6E3DC';
     c.beginPath();
@@ -365,8 +402,10 @@ async function renderFallbackReportCanvas(
     formatSAR(totals.total / 100, false),
     formatSAR(totals.expenses / 100, false),
     formatSAR(totals.net / 100, false),
+    '—',
+    '—',
     formatSAR(totals.deposit / 100, false),
-    formatSAR(totals.diff / 100, false),
+    formatSAR(totals.latestCarried / 100, false),
     'SAR',
   ];
   let fx = width - padding;
@@ -374,12 +413,21 @@ async function renderFallbackReportCanvas(
     fx -= col.w;
     if (!footVals[ci]) return;
     c.textAlign = col.align;
-    c.fillStyle = ci === 7 ? '#15803D' : ci === 9 && totals.diff !== 0 ? '#B91C1C' : '#111111';
+    c.fillStyle =
+      ci === 7
+        ? '#15803D'
+        : ci === 11
+          ? totals.latestCarried > 0
+            ? '#8F7748'
+            : totals.latestCarried < 0
+              ? '#B91C1C'
+              : '#15803D'
+          : '#111111';
     c.font =
-      ci >= 3 && ci <= 9
-        ? '700 20px "IBM Plex Mono", monospace'
-        : '700 21px "IBM Plex Sans Arabic", Arial, sans-serif';
-    const tx = col.align === 'right' ? fx + col.w - 14 : fx + 14;
+      ci >= 3 && ci <= 11
+        ? '700 18px "IBM Plex Mono", monospace'
+        : '700 19px "IBM Plex Sans Arabic", Arial, sans-serif';
+    const tx = col.align === 'right' ? fx + col.w - 10 : fx + 10;
     c.fillText(footVals[ci], tx, y + 31);
   });
 
@@ -458,6 +506,18 @@ function saveCanvasAsPdf(canvas: HTMLCanvasElement, filename: string): void {
 export function printReportsAsPdf(ctx: ExportContext): void {
   removeExistingPrintOverlay();
 
+  const ledger = getLedgerForExport(ctx);
+
+  const latestByBranch = new Map<string, DailyReport>();
+  for (const r of ctx.reports) {
+    const cur = latestByBranch.get(r.branchId);
+    if (!cur || r.reportDate > cur.reportDate) latestByBranch.set(r.branchId, r);
+  }
+  let latestCarried = 0;
+  latestByBranch.forEach((rep) => {
+    latestCarried += resolveRowLedger(rep, ledger).carriedOverBalanceHalalas;
+  });
+
   const totals = ctx.reports.reduce(
     (acc, r) => ({
       cash: acc.cash + r.cashHalalas,
@@ -466,32 +526,41 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       expenses: acc.expenses + r.expensesHalalas,
       net: acc.net + r.netSalesHalalas,
       deposit: acc.deposit + r.depositHalalas,
-      diff: acc.diff + r.depositDifferenceHalalas,
+      latestCarried,
     }),
-    { cash: 0, card: 0, total: 0, expenses: 0, net: 0, deposit: 0, diff: 0 },
+    { cash: 0, card: 0, total: 0, expenses: 0, net: 0, deposit: 0, latestCarried },
   );
 
   const logoPrimarySrc = `${window.location.origin}/logo.png`;
   const issuedAt = formatRiyadhDateTime(new Date());
 
   const rowsHtml = ctx.reports
-    .map(
-      (r) => `
+    .map((r) => {
+      const l = resolveRowLedger(r, ledger);
+      const carriedColor =
+        l.carriedOverBalanceHalalas > 0
+          ? '#8F7748'
+          : l.carriedOverBalanceHalalas < 0
+            ? '#B91C1C'
+            : '#15803D';
+      return `
       <tr style="border-bottom:1px solid #E6E3DC;">
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#161513;">${escapeHtml(r.reportDate)}</td>
-        <td style="padding:8px 6px;font-weight:600;color:#161513;">${escapeHtml(r.branchName)}</td>
-        <td style="padding:8px 6px;color:#5A564F;">${escapeHtml(r.employeeName)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.cash, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.card, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#111111;">${formatSAR(r.totalSales, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#B45309;">${formatSAR(r.expenses, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#15803D;">${formatSAR(r.netSales, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.deposit, false)}</td>
-        <td style="padding:8px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:${r.depositDifferenceHalalas !== 0 ? '700' : '400'};color:${r.depositDifferenceHalalas !== 0 ? '#B91C1C' : '#6E6A63'};">${formatSAR(r.depositDifference, false)}</td>
-        <td style="padding:8px 6px;color:#161513;">${escapeHtml(REPORT_STATUS_LABELS[r.status] || r.status)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#161513;">${escapeHtml(r.reportDate)}</td>
+        <td style="padding:7px 5px;font-weight:600;color:#161513;">${escapeHtml(r.branchName)}</td>
+        <td style="padding:7px 5px;color:#5A564F;">${escapeHtml(r.employeeName)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.cash, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.card, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#111111;">${formatSAR(r.totalSales, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#B45309;">${formatSAR(r.expenses, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#15803D;">${formatSAR(r.netSales, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">${formatSAR(l.previousCashBalanceHalalas / 100, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:#111111;">${formatSAR(l.requiredDepositHalalas / 100, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(r.deposit, false)}</td>
+        <td style="padding:7px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-weight:700;color:${carriedColor};">${formatSAR(l.carriedOverBalanceHalalas / 100, false)}</td>
+        <td style="padding:7px 5px;color:#161513;">${escapeHtml(REPORT_STATUS_LABELS[r.status] || r.status)}</td>
       </tr>
-    `,
-    )
+    `;
+    })
     .join('');
 
   const overlay = document.createElement('div');
@@ -574,36 +643,40 @@ export function printReportsAsPdf(ctx: ExportContext): void {
 
       <!-- Reports Table -->
       <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <table style="width:100%;border-collapse:collapse;font-size:10px;">
           <thead>
             <tr style="background:#262421;color:#ffffff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">التاريخ</th>
-              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الفرع</th>
-              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحساب</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الكاش (ر.س)</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الشبكة (ر.س)</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">إجمالي المبيعات</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">المصروفات</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">صافي المبيعات</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الإيداع</th>
-              <th style="padding:9px 6px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">فرق الإيداع</th>
-              <th style="padding:9px 6px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحالة</th>
+              <th style="padding:8px 5px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">التاريخ</th>
+              <th style="padding:8px 5px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الفرع</th>
+              <th style="padding:8px 5px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحساب</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الكاش</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الشبكة</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الإجمالي</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">المصروف</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الصافي</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">السابق</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">المطلوب</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">الإيداع</th>
+              <th style="padding:8px 5px;text-align:left;border-bottom:2px solid #C6B697;font-weight:600;">المرحّل</th>
+              <th style="padding:8px 5px;text-align:right;border-bottom:2px solid #C6B697;font-weight:600;">الحالة</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || '<tr><td colspan="11" style="text-align:center;padding:24px;color:#6E6A63;">لا توجد تقارير ضمن النطاق المحدد</td></tr>'}
+            ${rowsHtml || '<tr><td colspan="13" style="text-align:center;padding:24px;color:#6E6A63;">لا توجد تقارير ضمن النطاق المحدد</td></tr>'}
           </tbody>
           <tfoot>
             <tr style="background:#EFECE6;font-weight:700;color:#111111;border-top:2px solid #111111;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-              <td colspan="3" style="padding:10px 6px;">الإجمالي (${ctx.reports.length} تقرير)</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.cash / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.card / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.total / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.expenses / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#15803D;">${formatSAR(totals.net / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.deposit / 100, false)}</td>
-              <td style="padding:10px 6px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:${totals.diff !== 0 ? '#B91C1C' : '#111111'};">${formatSAR(totals.diff / 100, false)}</td>
-              <td style="padding:10px 6px;">SAR</td>
+              <td colspan="3" style="padding:9px 5px;">الإجمالي (${ctx.reports.length} تقرير)</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.cash / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.card / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.total / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.expenses / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#15803D;">${formatSAR(totals.net / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">—</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:#6E6A63;">—</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;">${formatSAR(totals.deposit / 100, false)}</td>
+              <td style="padding:9px 5px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;color:${totals.latestCarried > 0 ? '#8F7748' : totals.latestCarried < 0 ? '#B91C1C' : '#15803D'};">${formatSAR(totals.latestCarried / 100, false)}</td>
+              <td style="padding:9px 5px;">SAR</td>
             </tr>
           </tfoot>
         </table>
@@ -707,7 +780,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
           skipFonts: true,
         });
       } catch {
-        renderedCanvas = await renderFallbackReportCanvas(ctx, totals, issuedAt, logoDataUrl);
+        renderedCanvas = await renderFallbackReportCanvas(ctx, ledger, totals, issuedAt, logoDataUrl);
       }
 
       const filename = `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`;
@@ -720,7 +793,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
     } catch {
       try {
         const logoDataUrl = await getInlineLogoDataUrl();
-        const fallbackCanvas = await renderFallbackReportCanvas(ctx, totals, issuedAt, logoDataUrl);
+        const fallbackCanvas = await renderFallbackReportCanvas(ctx, ledger, totals, issuedAt, logoDataUrl);
         saveCanvasAsPdf(fallbackCanvas, `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`);
         if (statusEl) {
           statusEl.textContent = 'تم تحميل ملف PDF بنجاح — يمكنك فتحه وطباعته مباشرة.';

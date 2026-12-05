@@ -32,10 +32,12 @@ import { parseArabicError } from '../services/firestoreError';
 import { fetchReportsForUser } from '../services/reportService';
 import { Branch, DailyReport } from '../types/erizq';
 import {
+  computeBranchCashLedger,
   formatArabicDate,
   formatRiyadhTimeOnly,
   formatSARFromHalalas,
   getIsoWeekday,
+  getLatestBranchCarryoverMap,
   getRiyadhMonthIso,
   getRiyadhTodayIso,
   shiftIsoDate,
@@ -118,6 +120,21 @@ function AdminDashboard() {
     });
   }, [reports, startDate, endDate, selectedBranchId]);
 
+  const ledgerMap = useMemo(() => computeBranchCashLedger(reports), [reports]);
+
+  const latestBranchCarryover = useMemo(() => getLatestBranchCarryoverMap(reports), [reports]);
+
+  const totalCarriedOverBalance = useMemo(() => {
+    if (selectedBranchId !== 'all') {
+      return latestBranchCarryover.get(selectedBranchId)?.carriedOverBalanceHalalas ?? 0;
+    }
+    let sum = 0;
+    latestBranchCarryover.forEach((entry) => {
+      sum += entry.carriedOverBalanceHalalas;
+    });
+    return sum;
+  }, [latestBranchCarryover, selectedBranchId]);
+
   const kpis = useMemo(() => {
     return filteredReports.reduce(
       (acc, r) => ({
@@ -127,9 +144,8 @@ function AdminDashboard() {
         expenses: acc.expenses + r.expensesHalalas,
         deposit: acc.deposit + r.depositHalalas,
         netSales: acc.netSales + r.netSalesHalalas,
-        depositDiff: acc.depositDiff + r.depositDifferenceHalalas,
       }),
-      { totalSales: 0, cash: 0, card: 0, expenses: 0, deposit: 0, netSales: 0, depositDiff: 0 },
+      { totalSales: 0, cash: 0, card: 0, expenses: 0, deposit: 0, netSales: 0 },
     );
   }, [filteredReports]);
 
@@ -231,6 +247,7 @@ function AdminDashboard() {
         dateRangeLabel: `${startDate} إلى ${endDate}`,
         branchLabel: selectedBranchLabel,
         reports: filteredReports,
+        allReports: reports,
       });
       notify('success', 'تم تصدير ملف Excel بنجاح');
     } catch (err) {
@@ -246,6 +263,7 @@ function AdminDashboard() {
       dateRangeLabel: `${startDate} إلى ${endDate}`,
       branchLabel: selectedBranchLabel,
       reports: filteredReports,
+      allReports: reports,
     });
   };
 
@@ -444,10 +462,15 @@ function AdminDashboard() {
             label: 'إجمالي الإيداعات',
             value: formatSARFromHalalas(kpis.deposit),
             meta:
-              kpis.depositDiff === 0
-                ? 'مطابق للكاش تماماً'
-                : `فرق: ${formatSARFromHalalas(kpis.depositDiff)}`,
-            accent: kpis.depositDiff !== 0 ? 'text-[#B91C1C]' : 'text-[#161513]',
+              totalCarriedOverBalance === 0
+                ? 'كامل الأرصدة النقدية مودعة'
+                : `رصيد مرحّل للإيداع: ${formatSARFromHalalas(totalCarriedOverBalance)}`,
+            accent:
+              totalCarriedOverBalance > 0
+                ? 'text-[#8F7748]'
+                : totalCarriedOverBalance < 0
+                  ? 'text-[#B91C1C]'
+                  : 'text-[#161513]',
           },
           {
             label: 'صافي المبيعات',
@@ -773,13 +796,17 @@ function AdminDashboard() {
                       <th className="py-2.5 font-semibold">التاريخ</th>
                       <th className="py-2.5 font-semibold">الفرع</th>
                       <th className="py-2.5 font-semibold">إجمالي المبيعات</th>
-                      <th className="py-2.5 font-semibold">صافي المبيعات</th>
-                      <th className="py-2.5 font-semibold">فرق الإيداع</th>
+                      <th className="py-2.5 font-semibold">المطلوب للإيداع</th>
+                      <th className="py-2.5 font-semibold">المرحّل للتالي</th>
                       <th className="py-2.5 font-semibold">الحالة</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E3DC]">
-                    {filteredReports.slice(0, 8).map((rep) => (
+                    {filteredReports.slice(0, 8).map((rep) => {
+                      const entry = ledgerMap.get(rep.reportId);
+                      const reqDep = entry?.requiredDepositHalalas ?? rep.cashHalalas - rep.expensesHalalas;
+                      const carried = entry?.carriedOverBalanceHalalas ?? reqDep - rep.depositHalalas;
+                      return (
                       <tr key={rep.reportId} className="transition-colors hover:bg-[#F6F5F2]">
                         <td className="py-3 font-mono text-[#6E6A63] tabular-nums">{rep.reportDate}</td>
                         <td className="py-3 font-medium text-[#161513]">
@@ -790,22 +817,27 @@ function AdminDashboard() {
                         <td className="py-3 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
                           {formatSARFromHalalas(rep.totalSalesHalalas)}
                         </td>
-                        <td className="py-3 font-mono text-[#15803D] tabular-nums" dir="ltr">
-                          {formatSARFromHalalas(rep.netSalesHalalas)}
+                        <td className="py-3 font-mono text-[#161513] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(reqDep)}
                         </td>
                         <td
                           className={`py-3 font-mono tabular-nums ${
-                            rep.depositDifferenceHalalas !== 0 ? 'font-semibold text-[#B91C1C]' : 'text-[#6E6A63]'
+                            carried > 0
+                              ? 'font-semibold text-[#8F7748]'
+                              : carried < 0
+                                ? 'font-semibold text-[#B91C1C]'
+                                : 'text-[#15803D]'
                           }`}
                           dir="ltr"
                         >
-                          {formatSARFromHalalas(rep.depositDifferenceHalalas)}
+                          {formatSARFromHalalas(carried)}
                         </td>
                         <td className="py-3">
                           <ReportStatusText status={rep.status} />
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
