@@ -23,7 +23,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Omit<SystemSettings, 'updatedAt'> = {
   currency: 'SAR',
   allowBackdatedReports: true,
   maxBackdateDays: 7,
-  requireNotesOnDepositDiff: true,
+  requireNotesOnDepositDiff: false,
   depositDiffThresholdHalalas: 5000, // 50 SAR
   defaultOperatingDays: [0, 1, 2, 3, 4, 5, 6],
 };

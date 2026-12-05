@@ -191,8 +191,8 @@ export function ReportDetail() {
 
     const cash = Number(cashStr);
     const card = Number(cardStr);
-    const expenses = Number(expStr);
-    const deposit = Number(depStr);
+    const expenses = expStr.trim() === '' ? 0 : Number(expStr);
+    const deposit = depStr.trim() === '' ? 0 : Number(depStr);
     if ([cash, card, expenses, deposit].some((v) => !Number.isFinite(v) || v < 0)) {
       notify('error', 'قيم مالية غير صالحة', 'تأكد من إدخال قيم موجبة أو صفر فقط.');
       return;
@@ -501,10 +501,10 @@ export function ReportDetail() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'الكاش (ر.س)', value: cashStr, set: setCashStr, isDeposit: false },
-              { label: 'الشبكة (ر.س)', value: cardStr, set: setCardStr, isDeposit: false },
-              { label: 'المصروفات (ر.س)', value: expStr, set: setExpStr, isDeposit: false },
-              { label: 'الإيداع الفعلي (ر.س)', value: depStr, set: setDepStr, isDeposit: true },
+              { label: 'الكاش (ر.س)', value: cashStr, set: setCashStr, isDeposit: false, optional: false },
+              { label: 'الشبكة (ر.س)', value: cardStr, set: setCardStr, isDeposit: false, optional: false },
+              { label: 'المصروفات (ر.س)', value: expStr, set: setExpStr, isDeposit: false, optional: true },
+              { label: 'مبلغ الإيداع (أي مبلغ)', value: depStr, set: setDepStr, isDeposit: true, optional: true },
             ].map((f) => (
               <div key={f.label}>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -515,7 +515,7 @@ export function ReportDetail() {
                       onClick={() => setDepStr((previewDepositCalc.requiredDepositHalalas / 100).toFixed(2))}
                       className="text-[11px] font-semibold text-[#8F7748] hover:underline"
                     >
-                      تعبئة المطلوب
+                      تعبئة سريعة
                     </button>
                   )}
                 </div>
@@ -524,9 +524,10 @@ export function ReportDetail() {
                   step="0.01"
                   min="0"
                   dir="ltr"
-                  required
+                  required={!f.optional}
                   value={f.value}
                   onChange={(e) => f.set(e.target.value)}
+                  placeholder={f.isDeposit ? 'أي مبلغ أو 0' : '0.00'}
                   className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>

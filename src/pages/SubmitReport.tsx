@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -64,6 +64,28 @@ export function SubmitReport() {
     requiredDepositHalalas: number;
     carriedOverBalanceHalalas: number;
   } | null>(null);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const cashInputRef = useRef<HTMLInputElement>(null);
+  const cardInputRef = useRef<HTMLInputElement>(null);
+  const expensesInputRef = useRef<HTMLInputElement>(null);
+  const depositInputRef = useRef<HTMLInputElement>(null);
+  const notesInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const focusNextOnEnter = (
+    e: React.KeyboardEvent,
+    nextRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>,
+  ) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    const target = nextRef.current;
+    if (target) {
+      target.focus();
+      if (target instanceof HTMLInputElement && target.value) {
+        target.select();
+      }
+    }
+  };
 
   useEffect(() => {
     if (!profile) return;
@@ -182,13 +204,10 @@ export function SubmitReport() {
     [carryoverInfo.previousCashBalanceHalalas, calc.cashHalalas, calc.expensesHalalas, calc.depositHalalas],
   );
 
-  const isOverDepositedBeyondThreshold =
-    settings.requireNotesOnDepositDiff &&
-    depositCalc.carriedOverBalanceHalalas < -settings.depositDiffThresholdHalalas;
-
-  const validateNumericText = (val: string, label: string): number => {
+  const validateNumericText = (val: string, label: string, allowEmptyAsZero = false): number => {
     const trimmed = val.trim();
     if (!trimmed) {
+      if (allowEmptyAsZero) return 0;
       throw new Error(`حقل ${label} مطلوب. أدخل 0 إذا لم توجد قيمة.`);
     }
     const parsed = Number(trimmed);
@@ -243,17 +262,10 @@ export function SubmitReport() {
     try {
       cash = validateNumericText(cashInput, 'مبيعات الكاش');
       card = validateNumericText(cardInput, 'مبيعات الشبكة');
-      expenses = validateNumericText(expensesInput, 'المصروفات');
-      deposit = validateNumericText(depositInput, 'الإيداع');
+      expenses = validateNumericText(expensesInput, 'المصروفات', true);
+      deposit = validateNumericText(depositInput, 'مبلغ الإيداع', true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'يرجى التحقق من القيم المدخلة.');
-      return;
-    }
-
-    if (isOverDepositedBeyondThreshold && !notes.trim()) {
-      setFormError(
-        `الإيداع المدخل يتجاوز الرصيد النقدي المطلوب بأكثر من ${formatSARFromHalalas(settings.depositDiffThresholdHalalas)}؛ يرجى توضيح السبب في خانة الملاحظات.`,
-      );
       return;
     }
 
@@ -452,13 +464,14 @@ export function SubmitReport() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Form Column */}
         <form
+          ref={formRef}
           onSubmit={handleSubmit}
           className="space-y-6 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:p-7 lg:col-span-7"
         >
           <div className="border-b border-[#E6E3DC] pb-4">
             <h2 className="text-base font-bold text-[#161513]">بيانات المبيعات اليومية للفرع</h2>
             <p className="mt-1 text-xs text-[#6E6A63]">
-              أدخل المبالغ بالريال السعودي بدقة. الإيداع المطلوب = الكاش اليومي + كاش اليوم السابق − المصروفات، وفي حال عدم الإيداع يُرحّل الرصيد تلقائياً لليوم التالي.
+              أدخل المبيعات والمصروفات بالريال السعودي، ويمكنك إدخال أي مبلغ إيداع فعلي (أو 0) بحرية تامة دون اشتراط رقم محدد.
             </p>
           </div>
 
@@ -523,6 +536,7 @@ export function SubmitReport() {
                   max={todayIso}
                   disabled={profile?.role === 'employee' && !settings.allowBackdatedReports}
                   onChange={(e) => setReportDate(e.target.value)}
+                  onKeyDown={(e) => focusNextOnEnter(e, cashInputRef)}
                   className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pl-3 pr-10 font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none disabled:bg-[#F6F5F2]"
                 />
               </div>
@@ -567,6 +581,9 @@ export function SubmitReport() {
                 setter: setCashInput,
                 placeholder: '0.00',
                 isDeposit: false,
+                optional: false,
+                inputRef: cashInputRef,
+                nextRef: cardInputRef,
               },
               {
                 id: 'inp-card',
@@ -575,6 +592,9 @@ export function SubmitReport() {
                 setter: setCardInput,
                 placeholder: '0.00',
                 isDeposit: false,
+                optional: false,
+                inputRef: cardInputRef,
+                nextRef: expensesInputRef,
               },
               {
                 id: 'inp-expenses',
@@ -583,14 +603,20 @@ export function SubmitReport() {
                 setter: setExpensesInput,
                 placeholder: '0.00',
                 isDeposit: false,
+                optional: true,
+                inputRef: expensesInputRef,
+                nextRef: depositInputRef,
               },
               {
                 id: 'inp-deposit',
-                label: 'الإيداع البنكي الفعلي (ر.س)',
+                label: 'مبلغ الإيداع (ر.س)',
                 value: depositInput,
                 setter: setDepositInput,
-                placeholder: '0.00',
+                placeholder: 'أي مبلغ أو 0.00',
                 isDeposit: true,
+                optional: true,
+                inputRef: depositInputRef,
+                nextRef: notesInputRef,
               },
             ].map((field) => (
               <div key={field.id}>
@@ -604,21 +630,23 @@ export function SubmitReport() {
                       onClick={handleFillRequiredDeposit}
                       className="text-[11px] font-semibold text-[#8F7748] hover:underline"
                     >
-                      تعبئة المطلوب ({formatSARFromHalalas(depositCalc.requiredDepositHalalas, false)})
+                      تعبئة سريعة ({formatSARFromHalalas(depositCalc.requiredDepositHalalas, false)})
                     </button>
                   )}
                 </div>
                 <div className="relative">
                   <input
+                    ref={field.inputRef}
                     id={field.id}
                     type="number"
                     inputMode="decimal"
                     step="0.01"
                     min="0"
                     dir="ltr"
-                    required
+                    required={!field.optional}
                     value={field.value}
                     onChange={(e) => field.setter(e.target.value)}
+                    onKeyDown={(e) => focusNextOnEnter(e, field.nextRef)}
                     placeholder={field.placeholder}
                     className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pl-14 pr-3.5 text-left font-mono text-base font-medium text-[#161513] tabular-nums transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
                   />
@@ -628,7 +656,7 @@ export function SubmitReport() {
                 </div>
                 {field.isDeposit && (
                   <p className="mt-1 text-[11px] text-[#6E6A63]">
-                    إذا لم يتم الإيداع اليوم أدخل <span className="font-mono font-semibold text-[#161513]">0</span> وسيرحّل الرصيد تلقائياً لليوم التالي.
+                    يمكنك إدخال أي مبلغ تم إيداعه (أو تركه فارغاً / <span className="font-mono font-semibold text-[#161513]">0</span>) دون التقيد بمبلغ اليوم أو الأيام السابقة.
                   </p>
                 )}
               </div>
@@ -637,22 +665,31 @@ export function SubmitReport() {
 
           {/* Notes */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <label htmlFor="rep-notes" className="text-xs font-semibold text-[#161513]">
-                ملاحظات التقرير
-                {isOverDepositedBeyondThreshold && (
-                  <span className="mr-1.5 text-[#B91C1C]">(إلزامي لتجاوز الإيداع الرصيد المتاح)</span>
-                )}
+                ملاحظات التقرير (اختياري)
               </label>
-              <span className="font-mono text-[11px] text-[#6E6A63]">{notes.length} / 1000</span>
+              <span className="text-[11px] text-[#6E6A63]">
+                Enter للإرسال · Shift+Enter لسطر جديد ·{' '}
+                <span className="font-mono">{notes.length} / 1000</span>
+              </span>
             </div>
             <textarea
+              ref={notesInputRef}
               id="rep-notes"
               rows={3}
               maxLength={1000}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="أي ملاحظات تشغيلية أو توضيح للمصروفات أو ترحيل الإيداع..."
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (!submitting && !duplicateExists && !checkingDuplicate && activeBranch) {
+                    formRef.current?.requestSubmit();
+                  }
+                }
+              }}
+              placeholder="أي ملاحظات تشغيلية أو توضيح للمصروفات أو الإيداع (اختياري)..."
               className="w-full rounded-xl border border-[#E6E3DC] bg-white p-3.5 text-sm text-[#161513] placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
             />
           </div>
@@ -713,7 +750,7 @@ export function SubmitReport() {
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">الإيداع المطلوب</p>
+                  <p className="text-xs text-[#DDD7CD]">إجمالي النقد المتاح (للمرجع)</p>
                   <p className="text-[11px] text-[#9E988E]">كاش السابق + الكاش اليومي − المصروفات</p>
                 </div>
                 <p className="font-mono text-lg font-bold text-[#EAE6DF] tabular-nums sm:text-xl" dir="ltr">
@@ -723,22 +760,30 @@ export function SubmitReport() {
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">الرصيد المرحّل لليوم التالي</p>
+                  <p className="text-xs text-[#DDD7CD]">الإيداع المُدخل اليوم</p>
+                  <p className="text-[11px] text-[#9E988E]">يُقبل أي مبلغ إيداع بحرية دون قيود</p>
+                </div>
+                <p className="font-mono text-base font-semibold text-[#EAE6DF] tabular-nums" dir="ltr">
+                  {formatSARFromHalalas(calc.depositHalalas)}
+                </p>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
+                <div>
+                  <p className="text-xs text-[#DDD7CD]">الرصيد النقدي المرحّل للتالي</p>
                   <p className="text-[11px] text-[#9E988E]">
                     {depositCalc.carriedOverBalanceHalalas === 0
-                      ? 'تم إيداع كامل الرصيد النقدي'
+                      ? 'الرصيد النقدي مطابق تماماً'
                       : depositCalc.carriedOverBalanceHalalas > 0
-                        ? 'المتبقي غير المودع (يُرحّل لليوم التالي)'
-                        : 'إيداع زائد عن الرصيد النقدي المتاح'}
+                        ? 'المتبقي النقدي المرحّل لليوم التالي'
+                        : 'إيداع إضافي مسجّل على الحساب'}
                   </p>
                 </div>
                 <p
                   className={`font-mono text-lg font-bold tabular-nums sm:text-xl ${
                     depositCalc.carriedOverBalanceHalalas === 0
                       ? 'text-[#86EFAC]'
-                      : depositCalc.carriedOverBalanceHalalas > 0
-                        ? 'text-[#C6B697]'
-                        : 'text-[#FCA5A5]'
+                      : 'text-[#C6B697]'
                   }`}
                   dir="ltr"
                 >
@@ -752,12 +797,12 @@ export function SubmitReport() {
             <div className="flex items-start gap-2.5">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" />
               <div className="space-y-2 text-xs leading-relaxed text-[#6E6A63]">
-                <p className="font-semibold text-[#161513]">آلية احتساب الإيداع والترحيل في ERIZQ</p>
+                <p className="font-semibold text-[#161513]">مرونة تسجيل الإيداع البنكي</p>
                 <p>
-                  <strong>الإيداع المطلوب</strong> = مبيعات الكاش اليومي + كاش اليوم السابق المرحّل − المصروفات اليومية.
+                  يمكن للفرع إدخال <strong>أي مبلغ إيداع</strong> تم إيداعه فعلياً (أو 0 في حال عدم الإيداع) دون اشتراط مطابقة كاش اليوم أو الأيام السابقة.
                 </p>
                 <p>
-                  في حال عدم تنفيذ الإيداع (أو إيداع جزء من المبلغ)، يُرحّل الرصيد المتبقي تلقائياً ليضاف إلى كاش اليوم التالي للفرع نفسه.
+                  يحتسب النظام الرصيد النقدي المرحّل تلقائياً كمرجع محاسبي للإدارة فقط دون تقييد الإرسال.
                 </p>
               </div>
             </div>

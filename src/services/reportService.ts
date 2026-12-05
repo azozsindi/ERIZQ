@@ -250,14 +250,11 @@ export async function submitDailyReport(
 
   try {
     const notifId = generateRecordId('ntf');
-    const hasDiff = validated.depositDifferenceHalalas !== 0;
     await setDoc(doc(db, 'notifications', notifId), {
       notificationId: notifId,
       recipientId: 'admins',
-      title: hasDiff
-        ? `تقرير جديد بفرق إيداع — ${input.branch.branchName}`
-        : `تقرير مبيعات جديد — ${input.branch.branchName}`,
-      message: `تم استلام تقرير فرع ${input.branch.branchName} ليوم ${validated.reportDate} بإجمالي مبيعات ${validated.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
+      title: `تقرير مبيعات جديد — ${input.branch.branchName}`,
+      message: `تم استلام تقرير فرع ${input.branch.branchName} ليوم ${validated.reportDate} بإجمالي مبيعات ${validated.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س · الإيداع: ${validated.deposit.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
       type: 'report',
       read: false,
       link: `/reports/${reportId}`,
