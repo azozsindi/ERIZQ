@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -18,13 +19,16 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'إلغاء',
+  cancelLabel,
   variant = 'primary',
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { bi } = useLanguage();
   if (!open) return null;
+
+  const resolvedCancel = cancelLabel || bi('إلغاء', 'Cancel');
 
   return (
     <div
@@ -39,7 +43,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={loading}
-            aria-label="إغلاق"
+            aria-label={bi('إغلاق', 'Close')}
             className="rounded-lg p-1 text-[#6E6A63] hover:bg-[#F6F5F2] hover:text-[#161513]"
           >
             <X className="h-4 w-4" />
@@ -53,7 +57,7 @@ export function ConfirmDialog({
             disabled={loading}
             className="rounded-lg border border-[#E6E3DC] bg-white px-4 py-2 text-sm font-medium text-[#161513] transition-colors hover:bg-[#F6F5F2] disabled:opacity-50"
           >
-            {cancelLabel}
+            {resolvedCancel}
           </button>
           <button
             type="button"
@@ -65,7 +69,7 @@ export function ConfirmDialog({
                 : 'bg-[#111111] hover:bg-[#262421]'
             }`}
           >
-            {loading ? 'جاري التنفيذ...' : confirmLabel}
+            {loading ? bi('جاري التنفيذ...', 'Processing...') : confirmLabel}
           </button>
         </div>
       </div>

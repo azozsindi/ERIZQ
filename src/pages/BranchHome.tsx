@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpLeft,
+  ArrowUpRight,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ReportStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import { fetchBranchesForUser } from '../services/branchService';
 import { parseArabicError } from '../services/firestoreError';
@@ -28,6 +30,7 @@ import {
 
 export function BranchHome() {
   const { profile, assignedBranch } = useAuth();
+  const { lang, isAr, bi } = useLanguage();
   const { notify } = useToast();
 
   const todayIso = getRiyadhTodayIso();
@@ -48,7 +51,7 @@ export function BranchHome() {
       setBranch(brList[0] || assignedBranch || null);
       setReports(repList);
     } catch (err) {
-      notify('error', 'تعذر تحميل بيانات الفرع', parseArabicError(err));
+      notify('error', bi('تعذر تحميل بيانات الفرع', 'Failed to load branch data'), parseArabicError(err));
     } finally {
       setLoading(false);
     }
@@ -84,18 +87,18 @@ export function BranchHome() {
     );
   }, [reports, currentMonthIso]);
 
-  const activeBranchName = branch?.branchName || profile?.branchName || 'الفرع';
+  const activeBranchName = branch?.branchName || profile?.branchName || bi('الفرع', 'Branch');
+  const ArrowIcon = isAr ? ArrowUpLeft : ArrowUpRight;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      {/* Primary Branch Hero & Today's Daily Report Focal Anchor */}
       <section className="rounded-2xl border border-[#DFD8CA] bg-white p-5 sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D6E52]">
-              <span className="font-semibold">بوابة الفرع</span>
+              <span className="font-semibold">{bi('بوابة الفرع', 'Branch Portal')}</span>
               <span aria-hidden="true">·</span>
-              <span>{formatArabicDate(todayIso)}</span>
+              <span>{formatArabicDate(todayIso, lang)}</span>
               {branch?.branchCode && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -109,7 +112,10 @@ export function BranchHome() {
               {activeBranchName}
             </h2>
             <p className="text-sm text-[#6E6A63]">
-              أهلاً {profile?.fullName} — مساحة العمل اليومية الخاصة بهذا الفرع لإرسال ومتابعة تقارير المبيعات.
+              {bi(
+                `أهلاً ${profile?.fullName} — مساحة العمل اليومية الخاصة بهذا الفرع لإرسال ومتابعة تقارير المبيعات.`,
+                `Welcome ${profile?.fullName} — your dedicated workspace to submit and track daily sales reports.`,
+              )}
             </p>
           </div>
 
@@ -121,19 +127,22 @@ export function BranchHome() {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs font-medium text-[#161513] transition-colors hover:bg-[#F6F5F2] whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
+              <span>{bi('تحديث', 'Refresh')}</span>
             </button>
             <Link
               to="/submit-report"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#8F7748] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] whitespace-nowrap sm:text-sm"
             >
               <FilePlus2 className="h-4 w-4 shrink-0" />
-              <span>{todayReport ? 'إدخال تاريخ سابق' : 'إرسال تقرير اليوم'}</span>
+              <span>
+                {todayReport
+                  ? bi('إدخال تاريخ سابق', 'Submit Backdated Report')
+                  : bi('إرسال تقرير اليوم', "Submit Today's Report")}
+              </span>
             </Link>
           </div>
         </div>
 
-        {/* Today's Submission Status Strip */}
         <div className="mt-6 border-t border-[#ECE7DD] pt-6">
           {loading ? (
             <div className="h-20 animate-pulse rounded-xl bg-[#F6F5F2]" />
@@ -142,18 +151,21 @@ export function BranchHome() {
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
                 <div>
-                  <p className="text-sm font-bold text-[#14532D]">تم إرسال تقرير مبيعات اليوم بنجاح</p>
+                  <p className="text-sm font-bold text-[#14532D]">
+                    {bi('تم إرسال تقرير مبيعات اليوم بنجاح', "Today's daily sales report has been submitted")}
+                  </p>
                   <p className="mt-1 text-xs text-[#166534]">
-                    وقت الإرسال: <span className="font-mono tabular-nums">{formatRiyadhTimeOnly(todayReport.submittedAt)}</span>
+                    {bi('وقت الإرسال:', 'Submitted at:')}{' '}
+                    <span className="font-mono tabular-nums">{formatRiyadhTimeOnly(todayReport.submittedAt, lang)}</span>
                     {' · '}
-                    إجمالي المبيعات:{' '}
+                    {bi('إجمالي المبيعات:', 'Total Sales:')}{' '}
                     <span className="font-mono font-bold tabular-nums" dir="ltr">
-                      {formatSARFromHalalas(todayReport.totalSalesHalalas)}
+                      {formatSARFromHalalas(todayReport.totalSalesHalalas, true, lang)}
                     </span>
                     {' · '}
-                    صافي المبيعات:{' '}
+                    {bi('صافي المبيعات:', 'Net Sales:')}{' '}
                     <span className="font-mono font-bold tabular-nums" dir="ltr">
-                      {formatSARFromHalalas(todayReport.netSalesHalalas)}
+                      {formatSARFromHalalas(todayReport.netSalesHalalas, true, lang)}
                     </span>
                   </p>
                 </div>
@@ -163,15 +175,15 @@ export function BranchHome() {
                   to={`/reports/${todayReport.reportId}`}
                   className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#15803D]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#ECFDF3] whitespace-nowrap"
                 >
-                  <span>عرض</span>
-                  <ArrowUpLeft className="h-3.5 w-3.5" />
+                  <span>{bi('عرض', 'View')}</span>
+                  <ArrowIcon className="h-3.5 w-3.5" />
                 </Link>
                 {todayReport.status !== 'pending_approval' && (
                   <Link
                     to={`/reports/${todayReport.reportId}?edit=1`}
                     className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#8F7748] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] whitespace-nowrap"
                   >
-                    <span>تعديل</span>
+                    <span>{bi('تعديل', 'Edit')}</span>
                   </Link>
                 )}
               </div>
@@ -181,9 +193,14 @@ export function BranchHome() {
               <div className="flex items-start gap-3">
                 <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
                 <div>
-                  <p className="text-sm font-bold text-[#161513]">تقرير اليوم غير مرسل بعد</p>
+                  <p className="text-sm font-bold text-[#161513]">
+                    {bi('تقرير اليوم غير مرسل بعد', "Today's report has not been submitted yet")}
+                  </p>
                   <p className="mt-1 text-xs text-[#6E6A63]">
-                    يرجى إدخال مبيعات الكاش والشبكة والمصروفات والإيداع البنكي ليوم {formatArabicDate(todayIso)}.
+                    {bi(
+                      `يرجى إدخال مبيعات الكاش والشبكة والمصروفات والإيداع البنكي ليوم ${formatArabicDate(todayIso, 'ar')}.`,
+                      `Please enter cash, card sales, expenses, and bank deposit for ${formatArabicDate(todayIso, 'en')}.`,
+                    )}
                   </p>
                 </div>
               </div>
@@ -192,41 +209,50 @@ export function BranchHome() {
                 className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#161513] px-4 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-[#2B2926] whitespace-nowrap"
               >
                 <FilePlus2 className="h-3.5 w-3.5 text-[#C6B697]" />
-                <span>ابدأ إدخال التقرير الآن</span>
+                <span>{bi('ابدأ إدخال التقرير الآن', 'Start Report Now')}</span>
               </Link>
             </div>
           )}
         </div>
       </section>
 
-      {/* Branch Monthly Snapshot (3 clean metrics — no admin clutter) */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5">
-          <p className="text-xs font-medium text-[#6E6A63]">مبيعات الفرع هذا الشهر</p>
+          <p className="text-xs font-medium text-[#6E6A63]">
+            {bi('مبيعات الفرع هذا الشهر', 'Branch Sales This Month')}
+          </p>
           {loading ? (
             <div className="mt-2.5 h-7 w-28 animate-pulse rounded bg-[#F6F5F2]" />
           ) : (
             <p className="mt-2 font-mono text-xl font-bold text-[#161513] tabular-nums" dir="ltr">
-              {formatSARFromHalalas(monthStats.totalSales)}
+              {formatSARFromHalalas(monthStats.totalSales, true, lang)}
             </p>
           )}
-          <p className="mt-1.5 text-[11px] text-[#6E6A63]">الكاش + الشبكة خلال الشهر الحالي</p>
+          <p className="mt-1.5 text-[11px] text-[#6E6A63]">
+            {bi('الكاش + الشبكة خلال الشهر الحالي', 'Cash + Card for the current month')}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5">
-          <p className="text-xs font-medium text-[#6E6A63]">صافي مبيعات الشهر</p>
+          <p className="text-xs font-medium text-[#6E6A63]">
+            {bi('صافي مبيعات الشهر', 'Monthly Net Sales')}
+          </p>
           {loading ? (
             <div className="mt-2.5 h-7 w-28 animate-pulse rounded bg-[#F6F5F2]" />
           ) : (
             <p className="mt-2 font-mono text-xl font-bold text-[#15803D] tabular-nums" dir="ltr">
-              {formatSARFromHalalas(monthStats.netSales)}
+              {formatSARFromHalalas(monthStats.netSales, true, lang)}
             </p>
           )}
-          <p className="mt-1.5 text-[11px] text-[#6E6A63]">بعد خصم مصروفات الفرع</p>
+          <p className="mt-1.5 text-[11px] text-[#6E6A63]">
+            {bi('بعد خصم مصروفات الفرع', 'After deducting branch expenses')}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5">
-          <p className="text-xs font-medium text-[#6E6A63]">الرصيد المرحّل الحالي للإيداع</p>
+          <p className="text-xs font-medium text-[#6E6A63]">
+            {bi('الرصيد المرحّل الحالي للإيداع', 'Current Carried-Over Cash')}
+          </p>
           {loading ? (
             <div className="mt-2.5 h-7 w-24 animate-pulse rounded bg-[#F6F5F2]" />
           ) : (
@@ -240,30 +266,39 @@ export function BranchHome() {
               }`}
               dir="ltr"
             >
-              {formatSARFromHalalas(currentCarryoverHalalas)}
+              {formatSARFromHalalas(currentCarryoverHalalas, true, lang)}
             </p>
           )}
           <p className="mt-1.5 text-[11px] text-[#6E6A63]">
             {currentCarryoverHalalas === 0
-              ? `كامل الرصيد مودع · ${monthStats.count} تقرير هذا الشهر`
-              : `يُضاف تلقائياً لكاش التقرير القادم · ${monthStats.count} تقرير هذا الشهر`}
+              ? bi(
+                  `كامل الرصيد مودع · ${monthStats.count} تقرير هذا الشهر`,
+                  `Fully deposited · ${monthStats.count} reports this month`,
+                )
+              : bi(
+                  `يُضاف تلقائياً لكاش التقرير القادم · ${monthStats.count} تقرير هذا الشهر`,
+                  `Rolls into next report · ${monthStats.count} reports this month`,
+                )}
           </p>
         </div>
       </section>
 
-      {/* Branch Recent Reports List */}
       <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#161513] sm:text-base">أحدث تقارير {activeBranchName}</h3>
-            <p className="mt-0.5 text-xs text-[#6E6A63]">سجل التقارير اليومية المرسلة من هذا الفرع</p>
+            <h3 className="text-sm font-bold text-[#161513] sm:text-base">
+              {bi(`أحدث تقارير ${activeBranchName}`, `Latest Reports — ${activeBranchName}`)}
+            </h3>
+            <p className="mt-0.5 text-xs text-[#6E6A63]">
+              {bi('سجل التقارير اليومية المرسلة من هذا الفرع', 'Daily sales reports submitted by this branch')}
+            </p>
           </div>
           <Link
             to="/reports"
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#8F7748] hover:underline whitespace-nowrap"
           >
-            <span>السجل الكامل</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" />
+            <span>{bi('السجل الكامل', 'Full Log')}</span>
+            <ArrowIcon className="h-3.5 w-3.5" />
           </Link>
         </div>
 
@@ -276,12 +311,18 @@ export function BranchHome() {
         ) : reports.length === 0 ? (
           <div className="rounded-xl bg-[#F6F5F2] px-4 py-10 text-center">
             <FileText className="mx-auto h-8 w-8 text-[#A8A298]" />
-            <p className="mt-3 text-sm font-semibold text-[#161513]">لا توجد تقارير مسجلة لهذا الفرع حتى الآن</p>
-            <p className="mt-1 text-xs text-[#6E6A63]">اضغط على "إرسال تقرير اليوم" لتسجيل أول تقرير مبيعات.</p>
+            <p className="mt-3 text-sm font-semibold text-[#161513]">
+              {bi('لا توجد تقارير مسجلة لهذا الفرع حتى الآن', 'No reports recorded for this branch yet')}
+            </p>
+            <p className="mt-1 text-xs text-[#6E6A63]">
+              {bi(
+                'اضغط على "إرسال تقرير اليوم" لتسجيل أول تقرير مبيعات.',
+                'Click "Submit Today\'s Report" to log your first sales report.',
+              )}
+            </p>
           </div>
         ) : (
           <>
-            {/* Mobile compact list */}
             <div className="divide-y divide-[#ECE7DD] sm:hidden">
               {reports.slice(0, 7).map((rep) => (
                 <div key={rep.reportId} className="py-3.5">
@@ -293,9 +334,9 @@ export function BranchHome() {
                       <ReportStatusText status={rep.status} />
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <span className="text-[#6E6A63]">{bi('إجمالي المبيعات', 'Total Sales')}</span>
                       <span className="font-mono font-bold text-[#161513] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.totalSalesHalalas)}
+                        {formatSARFromHalalas(rep.totalSalesHalalas, true, lang)}
                       </span>
                     </div>
                   </Link>
@@ -304,14 +345,14 @@ export function BranchHome() {
                       to={`/reports/${rep.reportId}`}
                       className="rounded-lg border border-[#DFD8CA] px-3 py-1 text-[11px] font-medium text-[#161513]"
                     >
-                      عرض
+                      {bi('عرض', 'View')}
                     </Link>
                     {rep.status !== 'pending_approval' && (
                       <Link
                         to={`/reports/${rep.reportId}?edit=1`}
                         className="rounded-lg bg-[#8F7748] px-3 py-1 text-[11px] font-semibold text-white"
                       >
-                        تعديل
+                        {bi('تعديل', 'Edit')}
                       </Link>
                     )}
                   </div>
@@ -319,20 +360,19 @@ export function BranchHome() {
               ))}
             </div>
 
-            {/* Desktop table */}
             <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full text-right text-xs">
+              <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-[#ECE7DD] text-[#6E6A63]">
-                    <th className="py-3 font-semibold">التاريخ</th>
-                    <th className="py-3 font-semibold">الكاش</th>
-                    <th className="py-3 font-semibold">الشبكة</th>
-                    <th className="py-3 font-semibold">إجمالي المبيعات</th>
-                    <th className="py-3 font-semibold">المطلوب للإيداع</th>
-                    <th className="py-3 font-semibold">الإيداع</th>
-                    <th className="py-3 font-semibold">المرحّل للتالي</th>
-                    <th className="py-3 font-semibold">الحالة</th>
-                    <th className="py-3 font-semibold">إجراء</th>
+                    <th className="py-3 font-semibold">{bi('التاريخ', 'Date')}</th>
+                    <th className="py-3 font-semibold">{bi('الكاش', 'Cash')}</th>
+                    <th className="py-3 font-semibold">{bi('الشبكة', 'Card')}</th>
+                    <th className="py-3 font-semibold">{bi('إجمالي المبيعات', 'Total Sales')}</th>
+                    <th className="py-3 font-semibold">{bi('المطلوب للإيداع', 'Required Deposit')}</th>
+                    <th className="py-3 font-semibold">{bi('الإيداع', 'Deposit')}</th>
+                    <th className="py-3 font-semibold">{bi('المرحّل للتالي', 'Carried Over')}</th>
+                    <th className="py-3 font-semibold">{bi('الحالة', 'Status')}</th>
+                    <th className="py-3 font-semibold">{bi('إجراء', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECE7DD]">
@@ -341,58 +381,58 @@ export function BranchHome() {
                     const reqDep = entry?.requiredDepositHalalas ?? rep.cashHalalas - rep.expensesHalalas;
                     const carried = entry?.carriedOverBalanceHalalas ?? reqDep - rep.depositHalalas;
                     return (
-                    <tr key={rep.reportId} className="transition-colors hover:bg-[#FAF7F0]">
-                      <td className="py-3.5 font-mono font-medium text-[#161513] tabular-nums">
-                        <Link to={`/reports/${rep.reportId}`} className="hover:text-[#8F7748] hover:underline">
-                          {rep.reportDate}
-                        </Link>
-                      </td>
-                      <td className="py-3.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.cashHalalas)}
-                      </td>
-                      <td className="py-3.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.cardHalalas)}
-                      </td>
-                      <td className="py-3.5 font-mono font-semibold text-[#161513] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.totalSalesHalalas)}
-                      </td>
-                      <td className="py-3.5 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(reqDep)}
-                      </td>
-                      <td className="py-3.5 font-mono text-[#161513] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.depositHalalas)}
-                      </td>
-                      <td
-                        className={`py-3.5 font-mono tabular-nums ${
-                          carried > 0
-                            ? 'font-semibold text-[#8F7748]'
-                            : carried < 0
-                              ? 'font-semibold text-[#B91C1C]'
-                              : 'text-[#15803D]'
-                        }`}
-                        dir="ltr"
-                      >
-                        {formatSARFromHalalas(carried)}
-                      </td>
-                      <td className="py-3.5">
-                        <ReportStatusText status={rep.status} />
-                      </td>
-                      <td className="py-3.5">
-                        <div className="flex items-center gap-2.5 whitespace-nowrap">
-                          <Link to={`/reports/${rep.reportId}`} className="font-semibold text-[#161513] hover:underline">
-                            عرض
+                      <tr key={rep.reportId} className="transition-colors hover:bg-[#FAF7F0]">
+                        <td className="py-3.5 font-mono font-medium text-[#161513] tabular-nums">
+                          <Link to={`/reports/${rep.reportId}`} className="hover:text-[#8F7748] hover:underline">
+                            {rep.reportDate}
                           </Link>
-                          {rep.status !== 'pending_approval' && (
-                            <Link
-                              to={`/reports/${rep.reportId}?edit=1`}
-                              className="font-semibold text-[#8F7748] hover:underline"
-                            >
-                              تعديل
+                        </td>
+                        <td className="py-3.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.cashHalalas, true, lang)}
+                        </td>
+                        <td className="py-3.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.cardHalalas, true, lang)}
+                        </td>
+                        <td className="py-3.5 font-mono font-semibold text-[#161513] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.totalSalesHalalas, true, lang)}
+                        </td>
+                        <td className="py-3.5 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(reqDep, true, lang)}
+                        </td>
+                        <td className="py-3.5 font-mono text-[#161513] tabular-nums" dir="ltr">
+                          {formatSARFromHalalas(rep.depositHalalas, true, lang)}
+                        </td>
+                        <td
+                          className={`py-3.5 font-mono tabular-nums ${
+                            carried > 0
+                              ? 'font-semibold text-[#8F7748]'
+                              : carried < 0
+                                ? 'font-semibold text-[#B91C1C]'
+                                : 'text-[#15803D]'
+                          }`}
+                          dir="ltr"
+                        >
+                          {formatSARFromHalalas(carried, true, lang)}
+                        </td>
+                        <td className="py-3.5">
+                          <ReportStatusText status={rep.status} />
+                        </td>
+                        <td className="py-3.5">
+                          <div className="flex items-center gap-2.5 whitespace-nowrap">
+                            <Link to={`/reports/${rep.reportId}`} className="font-semibold text-[#161513] hover:underline">
+                              {bi('عرض', 'View')}
                             </Link>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                            {rep.status !== 'pending_approval' && (
+                              <Link
+                                to={`/reports/${rep.reportId}?edit=1`}
+                                className="font-semibold text-[#8F7748] hover:underline"
+                              >
+                                {bi('تعديل', 'Edit')}
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     );
                   })}
                 </tbody>
@@ -402,7 +442,6 @@ export function BranchHome() {
         )}
       </section>
 
-      {/* Quiet Branch Info Footer */}
       {branch && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-[#6E6A63]">
           <div className="flex items-center gap-2">
@@ -413,7 +452,7 @@ export function BranchHome() {
           </div>
           <div className="flex items-center gap-2">
             <CalendarDays className="h-3.5 w-3.5 text-[#8F7748]" />
-            <span>العملة المعتمدة: الريال السعودي (SAR)</span>
+            <span>{bi('العملة المعتمدة: الريال السعودي (SAR)', 'Currency: Saudi Riyal (SAR)')}</span>
           </div>
         </div>
       )}

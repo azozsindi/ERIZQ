@@ -16,8 +16,10 @@ import {
   User,
 } from 'lucide-react';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { PWAInstallButton } from '../components/common/PWAInstallButton';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface LoginProps {
   portal?: 'default' | 'branch';
@@ -33,6 +35,7 @@ export function Login({ portal = 'default' }: LoginProps) {
     clearAuthError,
     signInWithUsername,
   } = useAuth();
+  const { bi } = useLanguage();
   const location = useLocation();
 
   const [activePortal, setActivePortal] = useState<PortalMode>(portal === 'branch' ? 'branch' : 'admin');
@@ -67,15 +70,20 @@ export function Login({ portal = 'default' }: LoginProps) {
 
     const trimmedUser = username.trim();
     if (!trimmedUser) {
-      setLocalError('يرجى إدخال اسم المستخدم.');
+      setLocalError(bi('يرجى إدخال اسم المستخدم.', 'Please enter your username.'));
       return;
     }
     if (!/^[a-zA-Z0-9._-]{2,60}$/.test(trimmedUser)) {
-      setLocalError('اسم المستخدم يجب أن يحتوي على أحرف إنجليزية أو أرقام فقط (بدون مسافات).');
+      setLocalError(
+        bi(
+          'اسم المستخدم يجب أن يحتوي على أحرف إنجليزية أو أرقام فقط (بدون مسافات).',
+          'Username must contain only English letters or numbers (no spaces).',
+        ),
+      );
       return;
     }
     if (!password) {
-      setLocalError('يرجى إدخال كلمة المرور.');
+      setLocalError(bi('يرجى إدخال كلمة المرور.', 'Please enter your password.'));
       return;
     }
 
@@ -93,23 +101,28 @@ export function Login({ portal = 'default' }: LoginProps) {
 
   return (
     <div className="min-h-screen bg-[#F6F5F2] lg:grid lg:grid-cols-12 lg:items-stretch">
-      {/* Right Brand Panel — Transforms clearly between Admin Obsidian & Branch Warm Editorial */}
+      {/* Brand Panel */}
       <div
         className={`relative flex flex-col justify-between px-6 py-8 transition-colors duration-200 lg:col-span-5 lg:px-14 lg:py-14 ${
           isBranchPortal
-            ? 'border-b border-[#DFD8CA] bg-[#EFECE4] text-[#161513] lg:border-b-0 lg:border-l'
+            ? 'border-b border-[#DFD8CA] bg-[#EFECE4] text-[#161513] lg:border-b-0 lg:border-e'
             : 'bg-[#111111] text-[#EAE6DF]'
         }`}
       >
-        <div className="flex flex-col items-center text-center lg:items-start lg:text-right">
-          <div
-            className={`rounded-xl px-4 py-3 ${
-              isBranchPortal
-                ? 'bg-[#111111] ring-1 ring-[#C6B697]/30'
-                : 'bg-black/50 ring-1 ring-[#C6B697]/20'
-            }`}
-          >
-            <BrandLogo className="h-20 w-auto sm:h-24 lg:h-28" />
+        <div className="flex flex-col items-center text-center lg:items-start lg:text-start">
+          <div className="flex w-full items-center justify-between lg:justify-start">
+            <div
+              className={`rounded-xl px-4 py-3 ${
+                isBranchPortal
+                  ? 'bg-[#111111] ring-1 ring-[#C6B697]/30'
+                  : 'bg-black/50 ring-1 ring-[#C6B697]/20'
+              }`}
+            >
+              <BrandLogo className="h-16 w-auto sm:h-20 lg:h-28" />
+            </div>
+            <div className="lg:hidden">
+              <LanguageSwitcher variant={isBranchPortal ? 'login' : 'dark'} />
+            </div>
           </div>
 
           <div className="mt-5 lg:mt-14">
@@ -119,8 +132,8 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               {isBranchPortal
-                ? 'بوابة الفروع اليومية · عماد رزق'
-                : 'الإدارة العامة والرقابة المالية · عماد رزق'}
+                ? bi('بوابة الفروع اليومية · عماد رزق', 'Daily Branch Portal · EMAD RIZQ')
+                : bi('الإدارة العامة والرقابة المالية · عماد رزق', 'Executive Finance & Operations · EMAD RIZQ')}
             </p>
             <h1
               className={`mt-2.5 text-xl font-bold leading-snug sm:text-2xl lg:text-3xl [text-wrap:balance] ${
@@ -128,8 +141,8 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               {isBranchPortal
-                ? 'إرسال تقارير المبيعات اليومية للفرع'
-                : 'لوحة الإدارة المركزية لجميع الفروع'}
+                ? bi('إرسال تقارير المبيعات اليومية للفرع', 'Submit Daily Branch Sales Reports')
+                : bi('لوحة الإدارة المركزية لجميع الفروع', 'Central Executive Console for All Branches')}
             </h1>
             <p
               className={`mt-3 hidden max-w-md text-sm leading-7 lg:block ${
@@ -137,8 +150,14 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               {isBranchPortal
-                ? 'واجهة مبسطة وسريعة للفروع لإدخال الكاش والشبكة والمصروفات والإيداعات يومياً ومتابعة سجل تقارير الفرع فقط.'
-                : 'منصة تنفيذية لمتابعة أداء كافة الفروع لحظياً، ورصد التقارير المفقودة وفوارق الإيداع، وتصدير التقارير الرسمية.'}
+                ? bi(
+                    'واجهة مبسطة وسريعة للفروع لإدخال الكاش والشبكة والمصروفات والإيداعات يومياً ومتابعة سجل تقارير الفرع فقط.',
+                    'A fast, dedicated branch workspace to submit daily cash, card, expenses, and bank deposits and review branch history.',
+                  )
+                : bi(
+                    'منصة تنفيذية لمتابعة أداء كافة الفروع لحظياً، ورصد التقارير المفقودة وفوارق الإيداع، وتصدير التقارير الرسمية.',
+                    'An executive platform to monitor all branches in real time, track missing reports and cash carryover, and export official statements.',
+                  )}
             </p>
           </div>
         </div>
@@ -153,27 +172,27 @@ export function Login({ portal = 'default' }: LoginProps) {
               <div className="flex items-start gap-3">
                 <ClipboardCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
                 <div>
-                  <p className="text-xs font-bold text-[#161513]">إدخال يومي مبسط</p>
+                  <p className="text-xs font-bold text-[#161513]">{bi('إدخال يومي مبسط', 'Fast Daily Entry')}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
-                    تعبئة سريعة من الجوال أو الكمبيوتر
+                    {bi('تعبئة سريعة من الجوال أو الكمبيوتر', 'Quick submission from mobile or desktop')}
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
                 <div>
-                  <p className="text-xs font-bold text-[#161513]">مساحة خاصة بالفرع</p>
+                  <p className="text-xs font-bold text-[#161513]">{bi('مساحة خاصة بالفرع', 'Dedicated Branch Space')}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
-                    يعرض تقارير فرعك وحده بخصوصية كاملة
+                    {bi('يعرض تقارير فرعك وحده بخصوصية كاملة', 'Shows only your branch reports privately')}
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#8F7748]" />
                 <div>
-                  <p className="text-xs font-bold text-[#161513]">حالة تقرير اليوم</p>
+                  <p className="text-xs font-bold text-[#161513]">{bi('حالة تقرير اليوم', "Today's Status")}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">
-                    تأكيد فوري لحفظ التقرير وتوثيقه مباشرة
+                    {bi('تأكيد فوري لحفظ التقرير وتوثيقه مباشرة', 'Instant confirmation and cloud archiving')}
                   </p>
                 </div>
               </div>
@@ -183,27 +202,27 @@ export function Login({ portal = 'default' }: LoginProps) {
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
                 <div>
-                  <p className="text-xs font-semibold text-[#EAE6DF]">إدارة حسابات الفروع</p>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">{bi('إدارة حسابات الفروع', 'Branch Accounts')}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                    إنشاء فرع ويوزر مستقل لكل موقع
+                    {bi('إنشاء فرع ويوزر مستقل لكل موقع', 'Independent login credentials per branch')}
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
                 <div>
-                  <p className="text-xs font-semibold text-[#EAE6DF]">رصد التقارير المفقودة</p>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">{bi('رصد التقارير المفقودة', 'Missing Report Alerts')}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                    متابعة فورية لالتزام كافة الفروع
+                    {bi('متابعة فورية لالتزام كافة الفروع', 'Real-time compliance tracking across branches')}
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-[#C6B697]" />
                 <div>
-                  <p className="text-xs font-semibold text-[#EAE6DF]">تصدير Excel و PDF</p>
+                  <p className="text-xs font-semibold text-[#EAE6DF]">{bi('تصدير Excel و PDF', 'Excel & PDF Exports')}</p>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8A298]">
-                    تقارير مالية رسمية بالريال السعودي
+                    {bi('تقارير مالية رسمية بالريال السعودي', 'Official financial statements in SAR')}
                   </p>
                 </div>
               </div>
@@ -212,13 +231,16 @@ export function Login({ portal = 'default' }: LoginProps) {
         </div>
       </div>
 
-      {/* Left Authentication Surface */}
-      <div className="flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 lg:col-span-7 lg:px-16">
+      {/* Authentication Surface */}
+      <div className="relative flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 lg:col-span-7 lg:px-16">
+        <div className="absolute end-8 top-8 hidden lg:block">
+          <LanguageSwitcher variant="login" />
+        </div>
+
         <div className="w-full max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-xs sm:p-10">
-          {/* Interactive Portal Mode Switcher */}
           <div
             role="tablist"
-            aria-label="نوع البوابة"
+            aria-label={bi('نوع البوابة', 'Portal type')}
             className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F6F5F2] p-1"
           >
             <button
@@ -237,7 +259,7 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               <Shield className={`h-3.5 w-3.5 shrink-0 ${!isBranchPortal ? 'text-[#C6B697]' : ''}`} />
-              <span>دخول الإدارة</span>
+              <span>{bi('دخول الإدارة', 'Admin Login')}</span>
             </button>
             <button
               type="button"
@@ -255,18 +277,26 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               <Store className="h-3.5 w-3.5 shrink-0" />
-              <span>بوابة الفروع</span>
+              <span>{bi('بوابة الفروع', 'Branch Portal')}</span>
             </button>
           </div>
 
           <div className="mb-6 sm:mb-7">
             <h2 className="text-xl font-bold text-[#161513] sm:text-2xl">
-              {isBranchPortal ? 'دخول حساب الفرع' : 'دخول الإدارة العامة'}
+              {isBranchPortal
+                ? bi('دخول حساب الفرع', 'Branch Account Sign In')
+                : bi('دخول الإدارة العامة', 'Executive Admin Sign In')}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[#6E6A63] sm:text-sm">
               {isBranchPortal
-                ? 'أدخل رمز الفرع (TH أو RSM أو MOA) وكلمة المرور لفتح بوابة التقارير اليومية.'
-                : 'أدخل بيانات حساب الإدارة للوصول إلى لوحة التحكم الشاملة وإدارة الفروع.'}
+                ? bi(
+                    'أدخل رمز الفرع (TH أو RSM أو MOA) وكلمة المرور لفتح بوابة التقارير اليومية.',
+                    'Enter your branch code (e.g. TH, RSM, MOA) and password to open the daily reports portal.',
+                  )
+                : bi(
+                    'أدخل بيانات حساب الإدارة للوصول إلى لوحة التحكم الشاملة وإدارة الفروع.',
+                    'Enter your admin credentials to access the executive dashboard and branch controls.',
+                  )}
             </p>
           </div>
 
@@ -280,10 +310,12 @@ export function Login({ portal = 'default' }: LoginProps) {
           <form onSubmit={handleUsernameSubmit} className="space-y-4">
             <div>
               <label htmlFor="erizq-username" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                {isBranchPortal ? 'رمز الفرع (يوزر الدخول)' : 'اسم مستخدم الإدارة'}
+                {isBranchPortal
+                  ? bi('رمز الفرع (يوزر الدخول)', 'Branch Code (Username)')
+                  : bi('اسم مستخدم الإدارة', 'Admin Username')}
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <User className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   id="erizq-username"
                   type="text"
@@ -294,17 +326,17 @@ export function Login({ portal = 'default' }: LoginProps) {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={isBranchPortal ? 'TH / RSM / MOA' : 'Erizq'}
-                  className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pl-4 pr-10 text-left font-mono text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pe-4 ps-10 text-left font-mono text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
               <label htmlFor="erizq-password" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                كلمة المرور
+                {bi('كلمة المرور', 'Password')}
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <Lock className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   id="erizq-password"
                   type={showPassword ? 'text' : 'password'}
@@ -313,13 +345,17 @@ export function Login({ portal = 'default' }: LoginProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pl-12 pr-10 text-left text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white py-3 pe-12 ps-10 text-left text-sm text-[#161513] transition-colors placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                  className="absolute left-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#6E6A63] hover:text-[#161513]"
+                  aria-label={
+                    showPassword
+                      ? bi('إخفاء كلمة المرور', 'Hide password')
+                      : bi('إظهار كلمة المرور', 'Show password')
+                  }
+                  className="absolute end-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#6E6A63] hover:text-[#161513]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -338,10 +374,10 @@ export function Login({ portal = 'default' }: LoginProps) {
               <KeyRound className={`h-4 w-4 ${isBranchPortal ? 'text-white' : 'text-[#C6B697]'}`} />
               <span>
                 {submitting
-                  ? 'جاري التحقق...'
+                  ? bi('جاري التحقق...', 'Signing in...')
                   : isBranchPortal
-                    ? 'الدخول إلى بوابة الفرع'
-                    : 'الدخول إلى لوحة الإدارة'}
+                    ? bi('الدخول إلى بوابة الفرع', 'Sign In to Branch Portal')
+                    : bi('الدخول إلى لوحة الإدارة', 'Sign In to Admin Console')}
               </span>
             </button>
           </form>
@@ -349,7 +385,10 @@ export function Login({ portal = 'default' }: LoginProps) {
           <div className="mt-6 flex flex-col items-center gap-3 border-t border-[#E6E3DC] pt-5">
             <PWAInstallButton variant="login" />
             <p className="text-center text-xs leading-relaxed text-[#6E6A63]">
-              يتم توجيهك تلقائياً إلى واجهة الإدارة أو بوابة الفرع حسب صلاحية حسابك المسجلة.
+              {bi(
+                'يتم توجيهك تلقائياً إلى واجهة الإدارة أو بوابة الفرع حسب صلاحية حسابك المسجلة.',
+                'You are automatically directed to the Admin Console or Branch Portal based on your account role.',
+              )}
             </p>
           </div>
         </div>

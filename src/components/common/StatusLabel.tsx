@@ -1,14 +1,17 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, Clock, Edit3, MinusCircle } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { ReportStatus } from '../../types/erizq';
-import { REPORT_STATUS_LABELS } from '../../utils/finance';
+import { getReportStatusLabel } from '../../utils/finance';
 
 export function ReportStatusText({ status }: { status: ReportStatus | 'missing' }) {
+  const { lang, bi } = useLanguage();
+
   if (status === 'missing') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B91C1C] whitespace-nowrap">
         <MinusCircle className="h-3.5 w-3.5 shrink-0" />
-        <span>لم يتم الإرسال</span>
+        <span>{bi('لم يتم الإرسال', 'Not Submitted')}</span>
       </span>
     );
   }
@@ -40,24 +43,26 @@ export function ReportStatusText({ status }: { status: ReportStatus | 'missing' 
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${entry.color}`}>
       {entry.icon}
-      <span>{REPORT_STATUS_LABELS[status]}</span>
+      <span>{getReportStatusLabel(status, lang)}</span>
     </span>
   );
 }
 
 export function ActiveStatusText({ status }: { status: 'active' | 'inactive' }) {
+  const { bi } = useLanguage();
+
   if (status === 'active') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] whitespace-nowrap">
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-        <span>نشط</span>
+        <span>{bi('نشط', 'Active')}</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6A63] whitespace-nowrap">
       <MinusCircle className="h-3.5 w-3.5 shrink-0" />
-      <span>موقوف</span>
+      <span>{bi('موقوف', 'Inactive')}</span>
     </span>
   );
 }

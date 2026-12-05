@@ -11,6 +11,7 @@ import {
   Send,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import { fetchBranchesForUser } from '../services/branchService';
 import { parseArabicError } from '../services/firestoreError';
@@ -28,6 +29,7 @@ import {
   formatRiyadhDateTime,
   formatSARFromHalalas,
   getCarryoverBeforeDate,
+  getCurrencyUnit,
   getRiyadhTodayIso,
   parseMoneyToHalalas,
   shiftIsoDate,
@@ -35,6 +37,7 @@ import {
 
 export function SubmitReport() {
   const { profile, assignedBranch } = useAuth();
+  const { lang, bi } = useLanguage();
   const { notify } = useToast();
   const [searchParams] = useSearchParams();
 
@@ -71,6 +74,8 @@ export function SubmitReport() {
   const expensesInputRef = useRef<HTMLInputElement>(null);
   const depositInputRef = useRef<HTMLInputElement>(null);
   const notesInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const currencyUnit = getCurrencyUnit(lang);
 
   const focusNextOnEnter = (
     e: React.KeyboardEvent,
@@ -114,7 +119,9 @@ export function SubmitReport() {
           setSelectedBranchId(profile.branchId);
         }
       } catch (err) {
-        if (active) notify('error', 'تعذر تحميل بيانات الفروع', parseArabicError(err));
+        if (active) {
+          notify('error', bi('تعذر تحميل بيانات الفروع', 'Failed to load branches'), parseArabicError(err));
+        }
       } finally {
         if (active) setLoadingInit(false);
       }
@@ -208,14 +215,18 @@ export function SubmitReport() {
     const trimmed = val.trim();
     if (!trimmed) {
       if (allowEmptyAsZero) return 0;
-      throw new Error(`حقل ${label} مطلوب. أدخل 0 إذا لم توجد قيمة.`);
+      throw new Error(
+        bi(`حقل ${label} مطلوب. أدخل 0 إذا لم توجد قيمة.`, `${label} is required. Enter 0 if none.`),
+      );
     }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
-      throw new Error(`قيمة غير رقمية في حقل ${label}.`);
+      throw new Error(bi(`قيمة غير رقمية في حقل ${label}.`, `Invalid numeric value in ${label}.`));
     }
     if (parsed < 0) {
-      throw new Error(`لا يُسمح بالقيم السالبة في حقل ${label}.`);
+      throw new Error(
+        bi(`لا يُسمح بالقيم السالبة في حقل ${label}.`, `Negative values are not allowed in ${label}.`),
+      );
     }
     return parsed;
   };
@@ -234,23 +245,43 @@ export function SubmitReport() {
     setFormError(null);
 
     if (!activeBranch) {
-      setFormError('لم يتم تحديد فرع نشط لهذا الحساب. يرجى مراجعة مدير النظام.');
+      setFormError(
+        bi(
+          'لم يتم تحديد فرع نشط لهذا الحساب. يرجى مراجعة مدير النظام.',
+          'No active branch is linked to this account. Please contact the system administrator.',
+        ),
+      );
       return;
     }
     if (activeBranch.status !== 'active') {
-      setFormError('هذا الفرع موقوف حالياً ولا يمكن إرسال تقارير جديدة له.');
+      setFormError(
+        bi(
+          'هذا الفرع موقوف حالياً ولا يمكن إرسال تقارير جديدة له.',
+          'This branch is currently inactive and cannot submit new reports.',
+        ),
+      );
       return;
     }
     if (duplicateExists) {
-      setFormError('تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.');
+      setFormError(
+        bi(
+          'تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.',
+          'A report for this branch on this date has already been submitted.',
+        ),
+      );
       return;
     }
     if (reportDate > todayIso) {
-      setFormError('لا يمكن إرسال تقرير لتاريخ مستقبلي.');
+      setFormError(bi('لا يمكن إرسال تقرير لتاريخ مستقبلي.', 'Cannot submit a report for a future date.'));
       return;
     }
     if (reportDate < minAllowedDate) {
-      setFormError(`التاريخ المختار أقدم من الحد المسموح به (${minAllowedDate}).`);
+      setFormError(
+        bi(
+          `التاريخ المختار أقدم من الحد المسموح به (${minAllowedDate}).`,
+          `Selected date is older than the allowed limit (${minAllowedDate}).`,
+        ),
+      );
       return;
     }
 
@@ -260,12 +291,14 @@ export function SubmitReport() {
     let deposit: number;
 
     try {
-      cash = validateNumericText(cashInput, 'مبيعات الكاش');
-      card = validateNumericText(cardInput, 'مبيعات الشبكة');
-      expenses = validateNumericText(expensesInput, 'المصروفات', true);
-      deposit = validateNumericText(depositInput, 'مبلغ الإيداع', true);
+      cash = validateNumericText(cashInput, bi('مبيعات الكاش', 'Cash Sales'));
+      card = validateNumericText(cardInput, bi('مبيعات الشبكة', 'Card Sales'));
+      expenses = validateNumericText(expensesInput, bi('المصروفات', 'Expenses'), true);
+      deposit = validateNumericText(depositInput, bi('مبلغ الإيداع', 'Deposit Amount'), true);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'يرجى التحقق من القيم المدخلة.');
+      setFormError(
+        err instanceof Error ? err.message : bi('يرجى التحقق من القيم المدخلة.', 'Please check the entered values.'),
+      );
       return;
     }
 
@@ -291,14 +324,18 @@ export function SubmitReport() {
       );
       setSubmittedReport(saved);
       setDuplicateExists(true);
-      notify('success', 'تم إرسال تقرير المبيعات اليومي بنجاح', `رقم التقرير: ${saved.reportId}`);
+      notify(
+        'success',
+        bi('تم إرسال تقرير المبيعات اليومي بنجاح', 'Daily sales report submitted successfully'),
+        bi(`رقم التقرير: ${saved.reportId}`, `Report ID: ${saved.reportId}`),
+      );
     } catch (err) {
       const msg = parseArabicError(err);
       setFormError(msg);
       if (msg.includes('مسبقاً')) {
         setDuplicateExists(true);
       }
-      notify('error', 'تعذر إرسال التقرير', msg);
+      notify('error', bi('تعذر إرسال التقرير', 'Failed to submit report'), msg);
     } finally {
       setSubmitting(false);
     }
@@ -318,7 +355,7 @@ export function SubmitReport() {
   if (loadingInit) {
     return (
       <div className="mx-auto max-w-4xl rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
-        جاري تحميل نموذج التقرير اليومي...
+        {bi('جاري تحميل نموذج التقرير اليومي...', 'Loading daily report form...')}
       </div>
     );
   }
@@ -341,51 +378,72 @@ export function SubmitReport() {
             <CheckCircle2 className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-[#111111]">تم استلام وحفظ التقرير اليومي بنجاح</h2>
+            <h2 className="text-lg font-bold text-[#111111]">
+              {bi('تم استلام وحفظ التقرير اليومي بنجاح', 'Daily Report Received & Saved')}
+            </h2>
             <p className="mt-1 text-xs text-[#6E6A63]">
-              تم توثيق التقرير في قاعدة البيانات المركزية وسجل التدقيق المالي.
+              {bi(
+                'تم توثيق التقرير في قاعدة البيانات المركزية وسجل التدقيق المالي.',
+                'The report has been recorded in the central database and financial audit log.',
+              )}
             </p>
           </div>
         </div>
 
         <dl className="mt-6 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
           <div className="rounded-lg bg-[#F6F5F2] p-3.5">
-            <dt className="text-xs text-[#6E6A63]">رقم التقرير المرجعي</dt>
+            <dt className="text-xs text-[#6E6A63]">{bi('رقم التقرير المرجعي', 'Reference Report ID')}</dt>
             <dd className="mt-1 font-mono text-xs font-semibold text-[#161513]" dir="ltr">
               {submittedReport.reportId}
             </dd>
           </div>
           <div className="rounded-lg bg-[#F6F5F2] p-3.5">
-            <dt className="text-xs text-[#6E6A63]">الفرع</dt>
+            <dt className="text-xs text-[#6E6A63]">{bi('الفرع', 'Branch')}</dt>
             <dd className="mt-1 font-semibold text-[#161513]">{submittedReport.branchName}</dd>
           </div>
           <div className="rounded-lg bg-[#F6F5F2] p-3.5">
-            <dt className="text-xs text-[#6E6A63]">تاريخ التقرير</dt>
-            <dd className="mt-1 font-medium text-[#161513]">{formatArabicDate(submittedReport.reportDate)}</dd>
+            <dt className="text-xs text-[#6E6A63]">{bi('تاريخ التقرير', 'Report Date')}</dt>
+            <dd className="mt-1 font-medium text-[#161513]">
+              {formatArabicDate(submittedReport.reportDate, lang)}
+            </dd>
           </div>
           <div className="rounded-lg bg-[#F6F5F2] p-3.5">
-            <dt className="text-xs text-[#6E6A63]">وقت الإرسال</dt>
-            <dd className="mt-1 font-mono text-xs text-[#161513]">{formatRiyadhDateTime(submittedReport.submittedAt)}</dd>
+            <dt className="text-xs text-[#6E6A63]">{bi('وقت الإرسال', 'Submitted At')}</dt>
+            <dd className="mt-1 font-mono text-xs text-[#161513]">
+              {formatRiyadhDateTime(submittedReport.submittedAt, lang)}
+            </dd>
           </div>
         </dl>
 
         <div className="mt-6 divide-y divide-[#E6E3DC] rounded-xl border border-[#E6E3DC]">
           {[
-            { label: 'مبيعات الكاش', value: formatSARFromHalalas(submittedReport.cashHalalas) },
-            { label: 'مبيعات الشبكة', value: formatSARFromHalalas(submittedReport.cardHalalas) },
-            { label: 'إجمالي المبيعات', value: formatSARFromHalalas(submittedReport.totalSalesHalalas), strong: true },
-            { label: 'المصروفات', value: formatSARFromHalalas(submittedReport.expensesHalalas) },
-            { label: 'صافي المبيعات', value: formatSARFromHalalas(submittedReport.netSalesHalalas), strong: true, green: true },
-            { label: 'كاش اليوم السابق (مرحّل)', value: formatSARFromHalalas(receiptCarry.previousCashBalanceHalalas) },
+            { label: bi('مبيعات الكاش', 'Cash Sales'), value: formatSARFromHalalas(submittedReport.cashHalalas, true, lang) },
+            { label: bi('مبيعات الشبكة', 'Card Sales'), value: formatSARFromHalalas(submittedReport.cardHalalas, true, lang) },
             {
-              label: 'الإيداع المطلوب (السابق + الكاش − المصروف)',
-              value: formatSARFromHalalas(receiptCarry.requiredDepositHalalas),
+              label: bi('إجمالي المبيعات', 'Total Sales'),
+              value: formatSARFromHalalas(submittedReport.totalSalesHalalas, true, lang),
               strong: true,
             },
-            { label: 'الإيداع الفعلي', value: formatSARFromHalalas(submittedReport.depositHalalas) },
+            { label: bi('المصروفات', 'Expenses'), value: formatSARFromHalalas(submittedReport.expensesHalalas, true, lang) },
             {
-              label: 'الرصيد المرحّل لليوم التالي',
-              value: formatSARFromHalalas(receiptCarry.carriedOverBalanceHalalas),
+              label: bi('صافي المبيعات', 'Net Sales'),
+              value: formatSARFromHalalas(submittedReport.netSalesHalalas, true, lang),
+              strong: true,
+              green: true,
+            },
+            {
+              label: bi('كاش اليوم السابق (مرحّل)', 'Previous Day Cash (Carryover)'),
+              value: formatSARFromHalalas(receiptCarry.previousCashBalanceHalalas, true, lang),
+            },
+            {
+              label: bi('الإيداع المطلوب (السابق + الكاش − المصروف)', 'Expected Deposit (Prev + Cash − Exp)'),
+              value: formatSARFromHalalas(receiptCarry.requiredDepositHalalas, true, lang),
+              strong: true,
+            },
+            { label: bi('الإيداع الفعلي', 'Actual Deposit'), value: formatSARFromHalalas(submittedReport.depositHalalas, true, lang) },
+            {
+              label: bi('الرصيد المرحّل لليوم التالي', 'Carryover to Next Day'),
+              value: formatSARFromHalalas(receiptCarry.carriedOverBalanceHalalas, true, lang),
               amber: receiptCarry.carriedOverBalanceHalalas > 0,
               warn: receiptCarry.carriedOverBalanceHalalas < 0,
               green: receiptCarry.carriedOverBalanceHalalas === 0,
@@ -420,7 +478,7 @@ export function SubmitReport() {
               to={`/reports/${submittedReport.reportId}`}
               className="rounded-lg border border-[#E6E3DC] bg-white px-4 py-2.5 text-xs font-semibold text-[#161513] hover:bg-[#F6F5F2]"
             >
-              عرض التقرير الكامل
+              {bi('عرض التقرير الكامل', 'View Full Report')}
             </Link>
           )}
           <button
@@ -429,7 +487,7 @@ export function SubmitReport() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#262421]"
           >
             <FilePlus2 className="h-4 w-4" />
-            <span>إدخال تقرير آخر</span>
+            <span>{bi('إدخال تقرير آخر', 'Submit Another Report')}</span>
           </button>
         </div>
       </div>
@@ -442,11 +500,19 @@ export function SubmitReport() {
         <div className="flex items-start gap-3 rounded-xl border border-[#B91C1C]/30 bg-white p-5 text-sm text-[#A61E2B]">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
-            <p className="font-bold">لا يوجد فرع نشط مرتبط بهذا الحساب</p>
+            <p className="font-bold">
+              {bi('لا يوجد فرع نشط مرتبط بهذا الحساب', 'No Active Branch Linked to This Account')}
+            </p>
             <p className="mt-1 text-xs leading-relaxed">
               {profile?.role === 'admin'
-                ? 'يرجى إضافة فرع واحد على الأقل من صفحة إدارة الفروع قبل إرسال التقارير اليومية.'
-                : 'يرجى التواصل مع مدير النظام لتعيين الفرع المخصص لحسابك.'}
+                ? bi(
+                    'يرجى إضافة فرع واحد على الأقل من صفحة إدارة الفروع قبل إرسال التقارير اليومية.',
+                    'Please add at least one active branch in Branch Management before submitting daily reports.',
+                  )
+                : bi(
+                    'يرجى التواصل مع مدير النظام لتعيين الفرع المخصص لحسابك.',
+                    'Please contact the system administrator to assign your branch.',
+                  )}
             </p>
             {profile?.role === 'admin' && (
               <Link
@@ -454,7 +520,7 @@ export function SubmitReport() {
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#262421]"
               >
                 <Building2 className="h-3.5 w-3.5" />
-                <span>الذهاب إلى إدارة الفروع</span>
+                <span>{bi('الذهاب إلى إدارة الفروع', 'Go to Branch Management')}</span>
               </Link>
             )}
           </div>
@@ -469,9 +535,14 @@ export function SubmitReport() {
           className="space-y-6 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:p-7 lg:col-span-7"
         >
           <div className="border-b border-[#E6E3DC] pb-4">
-            <h2 className="text-base font-bold text-[#161513]">بيانات المبيعات اليومية للفرع</h2>
+            <h2 className="text-base font-bold text-[#161513]">
+              {bi('بيانات المبيعات اليومية للفرع', 'Daily Branch Sales Entry')}
+            </h2>
             <p className="mt-1 text-xs text-[#6E6A63]">
-              أدخل المبيعات والمصروفات بالريال السعودي، ويمكنك إدخال أي مبلغ إيداع فعلي (أو 0) بحرية تامة دون اشتراط رقم محدد.
+              {bi(
+                'أدخل المبيعات والمصروفات بالريال السعودي، ويمكنك إدخال أي مبلغ إيداع فعلي (أو 0) بحرية تامة دون اشتراط رقم محدد.',
+                'Enter sales and expenses in Saudi Riyals (SAR). You may enter any actual deposit amount (or 0) freely without restrictions.',
+              )}
             </p>
           </div>
 
@@ -479,10 +550,14 @@ export function SubmitReport() {
             <div className="flex items-start gap-3 rounded-lg border border-[#D69E2E]/45 bg-[#D69E2E]/10 p-4 text-xs font-medium text-[#8C5A0B]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
-                <p className="font-bold">تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.</p>
+                <p className="font-bold">
+                  {bi('تم إرسال تقرير هذا الفرع لهذا اليوم مسبقاً.', 'A report for this branch on this date already exists.')}
+                </p>
                 <p className="mt-1 font-normal">
-                  يسمح النظام بتقرير واحد فقط لكل فرع في اليوم الواحد. لإجراء أي تصحيح، يرجى تعديل التقرير من سجل
-                  التقارير.
+                  {bi(
+                    'يسمح النظام بتقرير واحد فقط لكل فرع في اليوم الواحد. لإجراء أي تصحيح، يرجى تعديل التقرير من سجل التقارير.',
+                    'Only one report per branch per day is allowed. To make corrections, edit the existing report from Daily Reports.',
+                  )}
                 </p>
               </div>
             </div>
@@ -499,7 +574,7 @@ export function SubmitReport() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="rep-branch" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                الفرع
+                {bi('الفرع', 'Branch')}
               </label>
               {profile?.role === 'admin' ? (
                 <select
@@ -517,17 +592,17 @@ export function SubmitReport() {
               ) : (
                 <div className="flex items-center gap-2 rounded-lg border border-[#E6E3DC] bg-[#F6F5F2] px-3.5 py-2.5 text-sm font-semibold text-[#111111]">
                   <Building2 className="h-4 w-4 shrink-0 text-[#6E6A63]" />
-                  <span>{activeBranch?.branchName || profile?.branchName || 'غير محدد'}</span>
+                  <span>{activeBranch?.branchName || profile?.branchName || bi('غير محدد', 'Unassigned')}</span>
                 </div>
               )}
             </div>
 
             <div>
               <label htmlFor="rep-date" className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                تاريخ التقرير
+                {bi('تاريخ التقرير', 'Report Date')}
               </label>
               <div className="relative">
-                <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <Calendar className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   id="rep-date"
                   type="date"
@@ -537,7 +612,7 @@ export function SubmitReport() {
                   disabled={profile?.role === 'employee' && !settings.allowBackdatedReports}
                   onChange={(e) => setReportDate(e.target.value)}
                   onKeyDown={(e) => focusNextOnEnter(e, cashInputRef)}
-                  className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pl-3 pr-10 font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none disabled:bg-[#F6F5F2]"
+                  className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pe-3 ps-10 font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none disabled:bg-[#F6F5F2]"
                 />
               </div>
             </div>
@@ -547,13 +622,18 @@ export function SubmitReport() {
           {activeBranch && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C6B697]/50 bg-[#FAF7F0] px-4 py-3 text-xs">
               <div>
-                <p className="font-semibold text-[#161513]">كاش اليوم السابق (الرصيد المرحّل تلقائياً)</p>
+                <p className="font-semibold text-[#161513]">
+                  {bi('كاش اليوم السابق (الرصيد المرحّل تلقائياً)', 'Previous Day Cash (Auto Carryover)')}
+                </p>
                 <p className="mt-0.5 text-[11px] text-[#6E6A63]">
                   {loadingCarryover
-                    ? 'جاري احتساب الرصيد المرحّل من السجلات السابقة...'
+                    ? bi('جاري احتساب الرصيد المرحّل من السجلات السابقة...', 'Calculating carryover from previous records...')
                     : carryoverInfo.previousReportDate
-                      ? `مرحّل من آخر تقرير سابق بتاريخ ${carryoverInfo.previousReportDate}`
-                      : 'لا يوجد رصيد مرحّل من أيام سابقة'}
+                      ? bi(
+                          `مرحّل من آخر تقرير سابق بتاريخ ${carryoverInfo.previousReportDate}`,
+                          `Carried over from last report on ${carryoverInfo.previousReportDate}`,
+                        )
+                      : bi('لا يوجد رصيد مرحّل من أيام سابقة', 'No carried-over cash from previous days')}
                 </p>
               </div>
               <span
@@ -566,7 +646,7 @@ export function SubmitReport() {
                       : 'text-[#161513]'
                 }`}
               >
-                {loadingCarryover ? '...' : formatSARFromHalalas(carryoverInfo.previousCashBalanceHalalas)}
+                {loadingCarryover ? '...' : formatSARFromHalalas(carryoverInfo.previousCashBalanceHalalas, true, lang)}
               </span>
             </div>
           )}
@@ -576,7 +656,7 @@ export function SubmitReport() {
             {[
               {
                 id: 'inp-cash',
-                label: 'مبيعات الكاش (ر.س)',
+                label: bi(`مبيعات الكاش (${currencyUnit})`, `Cash Sales (${currencyUnit})`),
                 value: cashInput,
                 setter: setCashInput,
                 placeholder: '0.00',
@@ -587,7 +667,7 @@ export function SubmitReport() {
               },
               {
                 id: 'inp-card',
-                label: 'مبيعات الشبكة (ر.س)',
+                label: bi(`مبيعات الشبكة (${currencyUnit})`, `Card / POS Sales (${currencyUnit})`),
                 value: cardInput,
                 setter: setCardInput,
                 placeholder: '0.00',
@@ -598,7 +678,7 @@ export function SubmitReport() {
               },
               {
                 id: 'inp-expenses',
-                label: 'المصروفات (ر.س)',
+                label: bi(`المصروفات (${currencyUnit})`, `Expenses (${currencyUnit})`),
                 value: expensesInput,
                 setter: setExpensesInput,
                 placeholder: '0.00',
@@ -609,10 +689,10 @@ export function SubmitReport() {
               },
               {
                 id: 'inp-deposit',
-                label: 'مبلغ الإيداع (ر.س)',
+                label: bi(`مبلغ الإيداع (${currencyUnit})`, `Deposit Amount (${currencyUnit})`),
                 value: depositInput,
                 setter: setDepositInput,
-                placeholder: 'أي مبلغ أو 0.00',
+                placeholder: bi('أي مبلغ أو 0.00', 'Any amount or 0.00'),
                 isDeposit: true,
                 optional: true,
                 inputRef: depositInputRef,
@@ -630,7 +710,10 @@ export function SubmitReport() {
                       onClick={handleFillRequiredDeposit}
                       className="text-[11px] font-semibold text-[#8F7748] hover:underline"
                     >
-                      تعبئة سريعة ({formatSARFromHalalas(depositCalc.requiredDepositHalalas, false)})
+                      {bi(
+                        `تعبئة سريعة (${formatSARFromHalalas(depositCalc.requiredDepositHalalas, false, lang)})`,
+                        `Quick Fill (${formatSARFromHalalas(depositCalc.requiredDepositHalalas, false, lang)})`,
+                      )}
                     </button>
                   )}
                 </div>
@@ -656,7 +739,9 @@ export function SubmitReport() {
                 </div>
                 {field.isDeposit && (
                   <p className="mt-1 text-[11px] text-[#6E6A63]">
-                    يمكنك إدخال أي مبلغ تم إيداعه (أو تركه فارغاً / <span className="font-mono font-semibold text-[#161513]">0</span>) دون التقيد بمبلغ اليوم أو الأيام السابقة.
+                    {bi('يمكنك إدخال أي مبلغ تم إيداعه (أو تركه فارغاً / ', 'You may enter any deposited amount (or leave empty / ')}
+                    <span className="font-mono font-semibold text-[#161513]">0</span>
+                    {bi(') دون التقيد بمبلغ اليوم أو الأيام السابقة.', ') without matching today or prior cash balances.')}
                   </p>
                 )}
               </div>
@@ -667,10 +752,10 @@ export function SubmitReport() {
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <label htmlFor="rep-notes" className="text-xs font-semibold text-[#161513]">
-                ملاحظات التقرير (اختياري)
+                {bi('ملاحظات التقرير (اختياري)', 'Report Notes (Optional)')}
               </label>
               <span className="text-[11px] text-[#6E6A63]">
-                Enter للإرسال · Shift+Enter لسطر جديد ·{' '}
+                {bi('Enter للإرسال · Shift+Enter لسطر جديد', 'Enter to submit · Shift+Enter for new line')} ·{' '}
                 <span className="font-mono">{notes.length} / 1000</span>
               </span>
             </div>
@@ -689,14 +774,18 @@ export function SubmitReport() {
                   }
                 }
               }}
-              placeholder="أي ملاحظات تشغيلية أو توضيح للمصروفات أو الإيداع (اختياري)..."
+              placeholder={bi(
+                'أي ملاحظات تشغيلية أو توضيح للمصروفات أو الإيداع (اختياري)...',
+                'Any operational notes or details for expenses or deposit (optional)...',
+              )}
               className="w-full rounded-xl border border-[#E6E3DC] bg-white p-3.5 text-sm text-[#161513] placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
             />
           </div>
 
           <div className="flex flex-col gap-3 border-t border-[#E6E3DC] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-xs text-[#6E6A63]">
-              الحساب المرسِل: <strong className="text-[#161513]">{profile?.fullName}</strong>
+              {bi('الحساب المرسِل:', 'Submitting Account:')}{' '}
+              <strong className="text-[#161513]">{profile?.fullName}</strong>
             </span>
             <button
               type="submit"
@@ -704,7 +793,11 @@ export function SubmitReport() {
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#111111] px-6 py-3 text-sm font-semibold text-[#EAE6DF] transition-colors hover:bg-[#262421] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               <Send className="h-4 w-4 text-[#C6B697]" />
-              <span>{submitting ? 'جاري التحقق والحفظ...' : 'إرسال التقرير اليومي'}</span>
+              <span>
+                {submitting
+                  ? bi('جاري التحقق والحفظ...', 'Validating & Saving...')
+                  : bi('إرسال التقرير اليومي', 'Submit Daily Report')}
+              </span>
             </button>
           </div>
         </form>
@@ -712,71 +805,87 @@ export function SubmitReport() {
         {/* Live Automatic Calculation Summary Column */}
         <div className="space-y-4 lg:col-span-5">
           <div className="rounded-2xl border border-[#262421] bg-[#111111] p-5 text-[#EAE6DF] sm:p-6">
-            <p className="text-xs font-medium text-[#C6B697]">الملخص المالي التلقائي (مباشر)</p>
+            <p className="text-xs font-medium text-[#C6B697]">
+              {bi('الملخص المالي التلقائي (مباشر)', 'Live Financial Summary')}
+            </p>
             <h3 className="mt-1 text-base font-bold text-[#EAE6DF]">
-              {activeBranch?.branchName || 'اختر الفرع'} · {reportDate}
+              {activeBranch?.branchName || bi('اختر الفرع', 'Select Branch')} · {reportDate}
             </h3>
 
             <div className="mt-5 space-y-4 border-t border-white/12 pt-5">
               <div className="flex items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">إجمالي المبيعات</p>
-                  <p className="text-[11px] text-[#9E988E]">الكاش + الشبكة</p>
+                  <p className="text-xs text-[#DDD7CD]">{bi('إجمالي المبيعات', 'Total Sales')}</p>
+                  <p className="text-[11px] text-[#9E988E]">{bi('الكاش + الشبكة', 'Cash + Card')}</p>
                 </div>
                 <p className="font-mono text-lg font-bold text-[#EAE6DF] tabular-nums sm:text-xl" dir="ltr">
-                  {formatSARFromHalalas(calc.totalSalesHalalas)}
+                  {formatSARFromHalalas(calc.totalSalesHalalas, true, lang)}
                 </p>
               </div>
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">صافي المبيعات</p>
-                  <p className="text-[11px] text-[#9E988E]">إجمالي المبيعات − المصروفات</p>
+                  <p className="text-xs text-[#DDD7CD]">{bi('صافي المبيعات', 'Net Sales')}</p>
+                  <p className="text-[11px] text-[#9E988E]">
+                    {bi('إجمالي المبيعات − المصروفات', 'Total Sales − Expenses')}
+                  </p>
                 </div>
                 <p className="font-mono text-lg font-bold text-[#C6B697] tabular-nums sm:text-xl" dir="ltr">
-                  {formatSARFromHalalas(calc.netSalesHalalas)}
+                  {formatSARFromHalalas(calc.netSalesHalalas, true, lang)}
                 </p>
               </div>
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">كاش اليوم السابق (مرحّل)</p>
-                  <p className="text-[11px] text-[#9E988E]">الرصيد المتبقي من التقارير السابقة</p>
+                  <p className="text-xs text-[#DDD7CD]">
+                    {bi('كاش اليوم السابق (مرحّل)', 'Previous Day Cash (Carryover)')}
+                  </p>
+                  <p className="text-[11px] text-[#9E988E]">
+                    {bi('الرصيد المتبقي من التقارير السابقة', 'Remaining balance from prior reports')}
+                  </p>
                 </div>
                 <p className="font-mono text-base font-semibold text-[#EAE6DF] tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(depositCalc.previousCashBalanceHalalas)}
+                  {formatSARFromHalalas(depositCalc.previousCashBalanceHalalas, true, lang)}
                 </p>
               </div>
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">إجمالي النقد المتاح (للمرجع)</p>
-                  <p className="text-[11px] text-[#9E988E]">كاش السابق + الكاش اليومي − المصروفات</p>
+                  <p className="text-xs text-[#DDD7CD]">
+                    {bi('إجمالي النقد المتاح (للمرجع)', 'Total Available Cash (Reference)')}
+                  </p>
+                  <p className="text-[11px] text-[#9E988E]">
+                    {bi('كاش السابق + الكاش اليومي − المصروفات', 'Prior Cash + Today Cash − Expenses')}
+                  </p>
                 </div>
                 <p className="font-mono text-lg font-bold text-[#EAE6DF] tabular-nums sm:text-xl" dir="ltr">
-                  {formatSARFromHalalas(depositCalc.requiredDepositHalalas)}
+                  {formatSARFromHalalas(depositCalc.requiredDepositHalalas, true, lang)}
                 </p>
               </div>
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">الإيداع المُدخل اليوم</p>
-                  <p className="text-[11px] text-[#9E988E]">يُقبل أي مبلغ إيداع بحرية دون قيود</p>
+                  <p className="text-xs text-[#DDD7CD]">{bi('الإيداع المُدخل اليوم', 'Deposit Entered Today')}</p>
+                  <p className="text-[11px] text-[#9E988E]">
+                    {bi('يُقبل أي مبلغ إيداع بحرية دون قيود', 'Any deposit amount is accepted freely')}
+                  </p>
                 </div>
                 <p className="font-mono text-base font-semibold text-[#EAE6DF] tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(calc.depositHalalas)}
+                  {formatSARFromHalalas(calc.depositHalalas, true, lang)}
                 </p>
               </div>
 
               <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-4">
                 <div>
-                  <p className="text-xs text-[#DDD7CD]">الرصيد النقدي المرحّل للتالي</p>
+                  <p className="text-xs text-[#DDD7CD]">
+                    {bi('الرصيد النقدي المرحّل للتالي', 'Cash Carryover to Next Day')}
+                  </p>
                   <p className="text-[11px] text-[#9E988E]">
                     {depositCalc.carriedOverBalanceHalalas === 0
-                      ? 'الرصيد النقدي مطابق تماماً'
+                      ? bi('الرصيد النقدي مطابق تماماً', 'Cash balance fully matched')
                       : depositCalc.carriedOverBalanceHalalas > 0
-                        ? 'المتبقي النقدي المرحّل لليوم التالي'
-                        : 'إيداع إضافي مسجّل على الحساب'}
+                        ? bi('المتبقي النقدي المرحّل لليوم التالي', 'Remaining cash carried over to next day')
+                        : bi('إيداع إضافي مسجّل على الحساب', 'Excess deposit recorded on account')}
                   </p>
                 </div>
                 <p
@@ -787,7 +896,7 @@ export function SubmitReport() {
                   }`}
                   dir="ltr"
                 >
-                  {formatSARFromHalalas(depositCalc.carriedOverBalanceHalalas)}
+                  {formatSARFromHalalas(depositCalc.carriedOverBalanceHalalas, true, lang)}
                 </p>
               </div>
             </div>
@@ -797,12 +906,22 @@ export function SubmitReport() {
             <div className="flex items-start gap-2.5">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" />
               <div className="space-y-2 text-xs leading-relaxed text-[#6E6A63]">
-                <p className="font-semibold text-[#161513]">مرونة تسجيل الإيداع البنكي</p>
-                <p>
-                  يمكن للفرع إدخال <strong>أي مبلغ إيداع</strong> تم إيداعه فعلياً (أو 0 في حال عدم الإيداع) دون اشتراط مطابقة كاش اليوم أو الأيام السابقة.
+                <p className="font-semibold text-[#161513]">
+                  {bi('مرونة تسجيل الإيداع البنكي', 'Flexible Bank Deposit Entry')}
                 </p>
                 <p>
-                  يحتسب النظام الرصيد النقدي المرحّل تلقائياً كمرجع محاسبي للإدارة فقط دون تقييد الإرسال.
+                  {bi('يمكن للفرع إدخال ', 'Branches can enter ')}
+                  <strong>{bi('أي مبلغ إيداع', 'any deposit amount')}</strong>
+                  {bi(
+                    ' تم إيداعه فعلياً (أو 0 في حال عدم الإيداع) دون اشتراط مطابقة كاش اليوم أو الأيام السابقة.',
+                    ' actually deposited (or 0 if none) without having to match today or prior cash.',
+                  )}
+                </p>
+                <p>
+                  {bi(
+                    'يحتسب النظام الرصيد النقدي المرحّل تلقائياً كمرجع محاسبي للإدارة فقط دون تقييد الإرسال.',
+                    'The system automatically tracks carried-over cash as an accounting reference for management only, without blocking submission.',
+                  )}
                 </p>
               </div>
             </div>

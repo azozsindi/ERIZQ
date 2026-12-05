@@ -1,4 +1,5 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { AppLanguage, getCurrentLanguage } from '../contexts/LanguageContext';
 import { Branch, UserProfile } from '../types/erizq';
 import {
   formatArabicDate,
@@ -45,8 +46,17 @@ export function getRiyadhClockNow(): { isoDate: string; hour: number; minute: nu
   };
 }
 
-export function formatAlertHourArabic(hour: number): string {
+export function formatAlertHourArabic(
+  hour: number,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
   const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (lang === 'en') {
+    if (h === 0) return '12:00 AM';
+    if (h < 12) return `${String(h).padStart(2, '0')}:00 AM`;
+    if (h === 12) return '12:00 PM';
+    return `${String(h - 12).padStart(2, '0')}:00 PM`;
+  }
   if (h === 0) return '12:00 منتصف الليل';
   if (h < 12) return `${String(h).padStart(2, '0')}:00 صباحاً`;
   if (h === 12) return '12:00 ظهراً';
@@ -189,8 +199,9 @@ export async function checkAndNotifyMissingBranchReports(
 
     let createdCount = 0;
     let alreadyAlertedCount = 0;
-    const formattedDate = formatArabicDate(targetDate);
-    const hourLabel = formatAlertHourArabic(settings.dailyMissingAlertHour);
+    const lang = getCurrentLanguage();
+    const formattedDate = formatArabicDate(targetDate, lang);
+    const hourLabel = formatAlertHourArabic(settings.dailyMissingAlertHour, lang);
 
     for (const branch of missingBranches) {
       const notificationId = buildDeterministicAlertId(targetDate, branch.branchId);
@@ -203,12 +214,16 @@ export async function checkAndNotifyMissingBranchReports(
         continue;
       }
 
-      const title = `تأخر تقرير الفرع: ${branch.branchName}`.slice(0, 150);
-      const message =
-        `لم يقم فرع «${branch.branchName}» بإضافة تقرير المبيعات اليومي لتاريخ ${formattedDate} حتى تنبيه الساعة ${hourLabel}.`.slice(
-          0,
-          500,
-        );
+      const title = (
+        lang === 'en'
+          ? `Missing Branch Report: ${branch.branchName}`
+          : `تأخر تقرير الفرع: ${branch.branchName}`
+      ).slice(0, 150);
+      const message = (
+        lang === 'en'
+          ? `Branch "${branch.branchName}" has not submitted its daily sales report for ${formattedDate} as of the ${hourLabel} check.`
+          : `لم يقم فرع «${branch.branchName}» بإضافة تقرير المبيعات اليومي لتاريخ ${formattedDate} حتى تنبيه الساعة ${hourLabel}.`
+      ).slice(0, 500);
 
       await setDoc(ref, {
         notificationId,

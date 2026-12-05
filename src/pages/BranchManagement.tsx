@@ -17,6 +17,7 @@ import {
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ActiveStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   createBranch,
@@ -40,6 +41,7 @@ import { formatRiyadhDateTime, formatSARFromHalalas } from '../utils/finance';
 export function BranchManagement() {
   const { profile } = useAuth();
   const { notify } = useToast();
+  const { lang, bi } = useLanguage();
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchAccounts, setBranchAccounts] = useState<UserProfile[]>([]);
@@ -72,7 +74,11 @@ export function BranchManagement() {
       setBranchAccounts(accList);
       setReports(repList);
     } catch (err) {
-      notify('error', 'تعذر تحميل بيانات الفروع', parseArabicError(err));
+      notify(
+        'error',
+        bi('تعذر تحميل بيانات الفروع', 'Failed to load branches'),
+        parseArabicError(err),
+      );
     } finally {
       setLoading(false);
     }
@@ -150,15 +156,30 @@ export function BranchManagement() {
     const cleanPassword = password.trim();
 
     if (cleanName.length < 2) {
-      notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
+      notify(
+        'warning',
+        bi('اسم الفرع قصير', 'Branch name too short'),
+        bi('أدخل اسم الفرع (حرفين على الأقل).', 'Enter a branch name (at least 2 characters).'),
+      );
       return;
     }
     if (cleanCode.length < 2) {
-      notify('warning', 'يوزر الفرع غير صالح', 'أدخل يوزر الفرع بالإنجليزي بدون مسافات (حرفين على الأقل مثل TH أو RSM).');
+      notify(
+        'warning',
+        bi('يوزر الفرع غير صالح', 'Invalid branch username'),
+        bi(
+          'أدخل يوزر الفرع بالإنجليزي بدون مسافات (حرفين على الأقل مثل TH أو RSM).',
+          'Enter an English username without spaces (at least 2 characters, e.g. TH or RSM).',
+        ),
+      );
       return;
     }
     if (cleanPassword.length < 6) {
-      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.');
+      notify(
+        'warning',
+        bi('كلمة المرور قصيرة', 'Password too short'),
+        bi('يجب أن تكون كلمة المرور 6 أحرف على الأقل.', 'Password must be at least 6 characters.'),
+      );
       return;
     }
 
@@ -166,7 +187,11 @@ export function BranchManagement() {
     try {
       const taken = await isUsernameTaken(cleanUsername);
       if (taken) {
-        notify('error', 'اليوزر مستخدم لفرع آخر', 'اختر يوزراً مختلفاً لهذا الفرع.');
+        notify(
+          'error',
+          bi('اليوزر مستخدم لفرع آخر', 'Username already in use'),
+          bi('اختر يوزراً مختلفاً لهذا الفرع.', 'Choose a different username for this branch.'),
+        );
         return;
       }
 
@@ -220,8 +245,11 @@ export function BranchManagement() {
 
       notify(
         'success',
-        `تم إنشاء فرع "${cleanName}" بنجاح`,
-        `يوزر الدخول: ${cleanCode} — يمكن للفرع تسجيل الدخول مباشرة الآن.`,
+        bi(`تم إنشاء فرع "${cleanName}" بنجاح`, `Branch "${cleanName}" created`),
+        bi(
+          `يوزر الدخول: ${cleanCode} — يمكن للفرع تسجيل الدخول مباشرة الآن.`,
+          `Login username: ${cleanCode} — the branch can sign in immediately.`,
+        ),
       );
       setCreateOpen(false);
       setBranchName('');
@@ -229,7 +257,7 @@ export function BranchManagement() {
       setPassword('');
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر إنشاء الفرع', parseArabicError(err));
+      notify('error', bi('تعذر إنشاء الفرع', 'Failed to create branch'), parseArabicError(err));
     } finally {
       setSaving(false);
     }
@@ -246,22 +274,40 @@ export function BranchManagement() {
     const currentAccount = branchUserMap.get(editingBranch.branchId);
 
     if (cleanName.length < 2) {
-      notify('warning', 'اسم الفرع قصير', 'أدخل اسم الفرع (حرفين على الأقل).');
+      notify(
+        'warning',
+        bi('اسم الفرع قصير', 'Branch name too short'),
+        bi('أدخل اسم الفرع (حرفين على الأقل).', 'Enter a branch name (at least 2 characters).'),
+      );
       return;
     }
     if (cleanCode.length < 2) {
-      notify('warning', 'اليوزر غير صالح', 'أدخل يوزراً إنجليزياً من حرفين على الأقل مثل TH أو RSM.');
+      notify(
+        'warning',
+        bi('اليوزر غير صالح', 'Invalid username'),
+        bi(
+          'أدخل يوزراً إنجليزياً من حرفين على الأقل مثل TH أو RSM.',
+          'Enter an English username of at least 2 characters, e.g. TH or RSM.',
+        ),
+      );
       return;
     }
     if (cleanPassword && cleanPassword.length < 6) {
-      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.');
+      notify(
+        'warning',
+        bi('كلمة المرور قصيرة', 'Password too short'),
+        bi('يجب أن تكون كلمة المرور 6 أحرف على الأقل.', 'Password must be at least 6 characters.'),
+      );
       return;
     }
     if ((!currentAccount || cleanUsername !== currentAccount.username) && !cleanPassword) {
       notify(
         'warning',
-        'أدخل كلمة المرور لتفعيل اليوزر',
-        `يرجى إدخال كلمة المرور لفرع "${cleanName}" ثم الضغط على حفظ التعديلات لتفعيل الدخول بيوزر ${cleanCode}.`,
+        bi('أدخل كلمة المرور لتفعيل اليوزر', 'Enter password to activate username'),
+        bi(
+          `يرجى إدخال كلمة المرور لفرع "${cleanName}" ثم الضغط على حفظ التعديلات لتفعيل الدخول بيوزر ${cleanCode}.`,
+          `Please enter a password for "${cleanName}" then click Save Changes to activate login for ${cleanCode}.`,
+        ),
       );
       return;
     }
@@ -274,7 +320,8 @@ export function BranchManagement() {
       if (currentAccount) {
         const credentialsChanged =
           cleanUsername !== currentAccount.username || cleanPassword.length > 0;
-        const nameChanged = currentAccount.branchName !== cleanName || currentAccount.fullName !== cleanName;
+        const nameChanged =
+          currentAccount.branchName !== cleanName || currentAccount.fullName !== cleanName;
 
         if (credentialsChanged || nameChanged) {
           const updated = await updateEmployeeProfile(
@@ -345,14 +392,21 @@ export function BranchManagement() {
 
       notify(
         'success',
-        'تم حفظ التعديلات بنجاح',
-        `${cleanName} · يوزر الدخول: ${cleanCode}${cleanPassword ? ' · تم تحديث الباسورد' : ''}`,
+        bi('تم حفظ التعديلات بنجاح', 'Changes saved successfully'),
+        bi(
+          `${cleanName} · يوزر الدخول: ${cleanCode}${cleanPassword ? ' · تم تحديث الباسورد' : ''}`,
+          `${cleanName} · Username: ${cleanCode}${cleanPassword ? ' · Password updated' : ''}`,
+        ),
       );
       setEditingBranch(null);
       setPassword('');
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر تحديث بيانات الفرع', parseArabicError(err));
+      notify(
+        'error',
+        bi('تعذر تحديث بيانات الفرع', 'Failed to update branch'),
+        parseArabicError(err),
+      );
     } finally {
       setSaving(false);
     }
@@ -367,11 +421,19 @@ export function BranchManagement() {
     const cleanPassword = password.trim();
 
     if (cleanCode.length < 2) {
-      notify('warning', 'اليوزر غير صالح', 'أدخل يوزراً إنجليزياً من حرفين على الأقل.');
+      notify(
+        'warning',
+        bi('اليوزر غير صالح', 'Invalid username'),
+        bi('أدخل يوزراً إنجليزياً من حرفين على الأقل.', 'Enter an English username of at least 2 characters.'),
+      );
       return;
     }
     if (cleanPassword.length < 6) {
-      notify('warning', 'كلمة المرور قصيرة', 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.');
+      notify(
+        'warning',
+        bi('كلمة المرور قصيرة', 'Password too short'),
+        bi('يجب أن تكون كلمة المرور 6 أحرف على الأقل.', 'Password must be at least 6 characters.'),
+      );
       return;
     }
 
@@ -405,12 +467,23 @@ export function BranchManagement() {
         profile,
       );
 
-      notify('success', `تم تفعيل الدخول لفرع "${attachAccountBranch.branchName}"`, `يوزر الدخول: ${cleanCode}`);
+      notify(
+        'success',
+        bi(
+          `تم تفعيل الدخول لفرع "${attachAccountBranch.branchName}"`,
+          `Login activated for "${attachAccountBranch.branchName}"`,
+        ),
+        bi(`يوزر الدخول: ${cleanCode}`, `Login username: ${cleanCode}`),
+      );
       setAttachAccountBranch(null);
       setPassword('');
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر تفعيل يوزر الفرع', parseArabicError(err));
+      notify(
+        'error',
+        bi('تعذر تفعيل يوزر الفرع', 'Failed to activate branch login'),
+        parseArabicError(err),
+      );
     } finally {
       setSaving(false);
     }
@@ -445,13 +518,22 @@ export function BranchManagement() {
 
       notify(
         'success',
-        toggleTarget.status === 'active' ? 'تم إيقاف الفرع بنجاح' : 'تمت إعادة تفعيل الفرع بنجاح',
-        'تم الاحتفاظ بجميع التقارير التاريخية للفرع دون حذف.',
+        toggleTarget.status === 'active'
+          ? bi('تم إيقاف الفرع بنجاح', 'Branch paused successfully')
+          : bi('تمت إعادة تفعيل الفرع بنجاح', 'Branch reactivated successfully'),
+        bi(
+          'تم الاحتفاظ بجميع التقارير التاريخية للفرع دون حذف.',
+          'All historical branch reports have been preserved.',
+        ),
       );
       setToggleTarget(null);
       await loadData();
     } catch (err) {
-      notify('error', 'فشل تغيير حالة الفرع', parseArabicError(err));
+      notify(
+        'error',
+        bi('فشل تغيير حالة الفرع', 'Failed to update branch status'),
+        parseArabicError(err),
+      );
     } finally {
       setSaving(false);
     }
@@ -475,13 +557,16 @@ export function BranchManagement() {
       }
       notify(
         'success',
-        `تم حذف فرع "${deleteTarget.branchName}" بنجاح`,
-        'تم حذف الفرع وإلغاء بيانات دخوله مع الاحتفاظ بالتقارير السابقة.',
+        bi(`تم حذف فرع "${deleteTarget.branchName}" بنجاح`, `Branch "${deleteTarget.branchName}" deleted`),
+        bi(
+          'تم حذف الفرع وإلغاء بيانات دخوله مع الاحتفاظ بالتقارير السابقة.',
+          'Branch and its login credentials were removed while historical reports remain intact.',
+        ),
       );
       setDeleteTarget(null);
       await loadData();
     } catch (err) {
-      notify('error', 'تعذر حذف الفرع', parseArabicError(err));
+      notify('error', bi('تعذر حذف الفرع', 'Failed to delete branch'), parseArabicError(err));
     } finally {
       setSaving(false);
     }
@@ -491,9 +576,9 @@ export function BranchManagement() {
     const url = `${window.location.origin}/branch`;
     try {
       await navigator.clipboard.writeText(url);
-      notify('success', 'تم نسخ رابط بوابة الفروع', url);
+      notify('success', bi('تم نسخ رابط بوابة الفروع', 'Branch portal link copied'), url);
     } catch {
-      notify('info', 'رابط بوابة الفروع', url);
+      notify('info', bi('رابط بوابة الفروع', 'Branch Portal Link'), url);
     }
   };
 
@@ -501,9 +586,13 @@ export function BranchManagement() {
     const url = `${window.location.origin}/branch?branch=${encodeURIComponent(branch.branchId)}`;
     try {
       await navigator.clipboard.writeText(url);
-      notify('success', 'تم نسخ رابط دخول الفرع', `${branch.branchCode} · ${branch.branchName}`);
+      notify(
+        'success',
+        bi('تم نسخ رابط دخول الفرع', 'Branch login link copied'),
+        `${branch.branchCode} · ${branch.branchName}`,
+      );
     } catch {
-      notify('info', 'رابط الفرع', url);
+      notify('info', bi('رابط الفرع', 'Branch Link'), url);
     }
   };
 
@@ -514,9 +603,12 @@ export function BranchManagement() {
       {/* Header Summary */}
       <div className="flex flex-col gap-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#161513]">الفروع</h2>
+          <h2 className="text-base font-bold text-[#161513]">{bi('الفروع', 'Branches')}</h2>
           <p className="mt-1 text-xs text-[#6E6A63]">
-            إجمالي الفروع: {branches.length} · نشط: {activeCount} — لكل فرع يوزر وباسورد لتسجيل تقريره اليومي ويمكنك تعديلها في أي وقت.
+            {bi(
+              `إجمالي الفروع: ${branches.length} · نشط: ${activeCount} — لكل فرع يوزر وباسورد لتسجيل تقريره اليومي ويمكنك تعديلها في أي وقت.`,
+              `Total branches: ${branches.length} · Active: ${activeCount} — Each branch has its own username and password for daily report submission.`,
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -526,7 +618,7 @@ export function BranchManagement() {
             className="inline-flex items-center gap-2 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F6F5F2] whitespace-nowrap"
           >
             <Copy className="h-4 w-4" />
-            <span>نسخ رابط بوابة الفروع</span>
+            <span>{bi('نسخ رابط بوابة الفروع', 'Copy Branch Portal Link')}</span>
           </button>
           <button
             type="button"
@@ -534,7 +626,7 @@ export function BranchManagement() {
             className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#262421] whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
-            <span>إضافة فرع</span>
+            <span>{bi('إضافة فرع', 'Add Branch')}</span>
           </button>
         </div>
       </div>
@@ -542,14 +634,19 @@ export function BranchManagement() {
       {/* Branches Grid */}
       {loading ? (
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
-          جاري تحميل قائمة الفروع...
+          {bi('جاري تحميل قائمة الفروع...', 'Loading branches...')}
         </div>
       ) : branches.length === 0 ? (
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-12 text-center">
           <Building2 className="mx-auto h-10 w-10 text-[#C6B697]" />
-          <h3 className="mt-3 text-base font-bold text-[#161513]">لا توجد فروع مضافة حتى الآن</h3>
+          <h3 className="mt-3 text-base font-bold text-[#161513]">
+            {bi('لا توجد فروع مضافة حتى الآن', 'No branches added yet')}
+          </h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6E6A63]">
-            أضف فروعك وحدد لكل فرع يوزر وباسورد ليدخل مباشرة ويسجل تقريره اليومي.
+            {bi(
+              'أضف فروعك وحدد لكل فرع يوزر وباسورد ليدخل مباشرة ويسجل تقريره اليومي.',
+              'Add your branches and assign each a username and password to submit daily sales reports directly.',
+            )}
           </p>
           <button
             type="button"
@@ -557,7 +654,7 @@ export function BranchManagement() {
             className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#262421]"
           >
             <Plus className="h-4 w-4" />
-            <span>إضافة أول فرع</span>
+            <span>{bi('إضافة أول فرع', 'Add First Branch')}</span>
           </button>
         </div>
       ) : (
@@ -584,7 +681,7 @@ export function BranchManagement() {
                         <div className="mt-1.5 space-y-1.5">
                           <p className="inline-flex items-center gap-1.5 text-xs text-[#262421]">
                             <UserCheck className="h-3.5 w-3.5 text-[#8F7748]" />
-                            <span>يوزر الدخول:</span>
+                            <span>{bi('يوزر الدخول:', 'Username:')}</span>
                             <strong className="font-mono uppercase text-[#111111]" dir="ltr">
                               {linkedUser.username}
                             </strong>
@@ -597,7 +694,12 @@ export function BranchManagement() {
                                 className="inline-flex items-center gap-1 rounded-md border border-[#C6B697] bg-[#FAF7F0] px-2 py-0.5 text-[11px] font-semibold text-[#8F7748] hover:bg-[#EFE8D8]"
                               >
                                 <KeyRound className="h-3 w-3" />
-                                <span>توحيد اليوزر إلى {branch.branchCode}</span>
+                                <span>
+                                  {bi(
+                                    `توحيد اليوزر إلى ${branch.branchCode}`,
+                                    `Align username to ${branch.branchCode}`,
+                                  )}
+                                </span>
                               </button>
                             </div>
                           )}
@@ -609,7 +711,7 @@ export function BranchManagement() {
                           className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#C6B697] bg-[#FAF7F0] px-2.5 py-1 text-xs font-semibold text-[#8A6D29] hover:bg-[#EFE8D8]"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
-                          <span>تعيين يوزر وباسورد للفرع</span>
+                          <span>{bi('تعيين يوزر وباسورد للفرع', 'Set Branch Login Credentials')}</span>
                         </button>
                       )}
                     </div>
@@ -618,15 +720,15 @@ export function BranchManagement() {
 
                   <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E6E3DC] pt-4 text-xs">
                     <div>
-                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <span className="text-[#6E6A63]">{bi('إجمالي المبيعات', 'Total Sales')}</span>
                       <p className="mt-0.5 font-mono text-sm font-bold text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(stat.totalSales)}
+                        {formatSARFromHalalas(stat.totalSales, true, lang)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[#6E6A63]">عدد التقارير</span>
+                      <span className="text-[#6E6A63]">{bi('عدد التقارير', 'Reports Count')}</span>
                       <p className="mt-0.5 font-mono text-sm font-bold text-[#161513] tabular-nums">
-                        {stat.count} تقرير
+                        {stat.count} {bi('تقرير', stat.count === 1 ? 'report' : 'reports')}
                       </p>
                     </div>
                   </div>
@@ -640,7 +742,7 @@ export function BranchManagement() {
                       className="inline-flex items-center gap-1 rounded-lg border border-[#C6B697]/70 bg-[#FAF7F0] px-2.5 py-1.5 font-semibold text-[#8F7748] hover:bg-[#EFE8D8]"
                     >
                       <KeyRound className="h-3.5 w-3.5" />
-                      <span>اليوزر والباسورد</span>
+                      <span>{bi('اليوزر والباسورد', 'Credentials')}</span>
                     </button>
                     <button
                       type="button"
@@ -652,7 +754,11 @@ export function BranchManagement() {
                       }`}
                     >
                       <Power className="h-3.5 w-3.5" />
-                      <span>{branch.status === 'active' ? 'إيقاف' : 'تفعيل'}</span>
+                      <span>
+                        {branch.status === 'active'
+                          ? bi('إيقاف', 'Pause')
+                          : bi('تفعيل', 'Activate')}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -660,7 +766,7 @@ export function BranchManagement() {
                       className="inline-flex items-center gap-1 rounded-lg border border-[#B91C1C]/30 bg-[#B91C1C]/5 px-2.5 py-1.5 font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>حذف</span>
+                      <span>{bi('حذف', 'Delete')}</span>
                     </button>
                   </div>
 
@@ -668,23 +774,23 @@ export function BranchManagement() {
                     <button
                       type="button"
                       onClick={() => void copySubmissionLink(branch)}
-                      title="نسخ رابط دخول الفرع"
+                      title={bi('نسخ رابط دخول الفرع', 'Copy branch login link')}
                       className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[#262421] hover:bg-[#111111]/5"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      <span>رابط الدخول</span>
+                      <span>{bi('رابط الدخول', 'Login Link')}</span>
                     </button>
                     <Link
                       to={`/reports?branch=${branch.branchId}`}
                       className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-semibold text-[#111111] hover:bg-[#111111]/5"
                     >
-                      <span>السجل</span>
+                      <span>{bi('السجل', 'History')}</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                   </div>
                 </div>
                 <p className="mt-2 font-mono text-[10px] text-[#6E6A63]">
-                  أُنشئ: {formatRiyadhDateTime(branch.createdAt)}
+                  {bi('أُنشئ:', 'Created:')} {formatRiyadhDateTime(branch.createdAt, lang)}
                 </p>
               </div>
             );
@@ -704,7 +810,9 @@ export function BranchManagement() {
             className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-              <h3 className="text-base font-bold text-[#161513]">إضافة فرع جديد</h3>
+              <h3 className="text-base font-bold text-[#161513]">
+                {bi('إضافة فرع جديد', 'Add New Branch')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
@@ -715,7 +823,9 @@ export function BranchManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('اسم الفرع', 'Branch Name')}
+              </label>
               <input
                 type="text"
                 required
@@ -723,13 +833,15 @@ export function BranchManagement() {
                 maxLength={100}
                 value={branchName}
                 onChange={(e) => setBranchName(e.target.value)}
-                placeholder="مثال: التحلية سنتر"
+                placeholder={bi('مثال: التحلية سنتر', 'e.g., Tahlia Center')}
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اليوزر (رمز الدخول)</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('اليوزر (رمز الدخول)', 'Username (Login Code)')}
+              </label>
               <input
                 type="text"
                 required
@@ -738,15 +850,17 @@ export function BranchManagement() {
                 maxLength={20}
                 value={branchCode}
                 onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
-                placeholder="مثال: TH"
+                placeholder={bi('مثال: TH', 'e.g., TH')}
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2.5 text-left font-mono text-sm uppercase text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الباسورد</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('الباسورد', 'Password')}
+              </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <Lock className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
@@ -754,14 +868,18 @@ export function BranchManagement() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  placeholder={bi('6 أحرف على الأقل', 'At least 6 characters')}
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pe-10 ps-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                  aria-label={
+                    showPassword
+                      ? bi('إخفاء الباسورد', 'Hide password')
+                      : bi('إظهار الباسورد', 'Show password')
+                  }
+                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -774,14 +892,14 @@ export function BranchManagement() {
                 onClick={() => setCreateOpen(false)}
                 className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
-                إلغاء
+                {bi('إلغاء', 'Cancel')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {saving ? 'جاري الحفظ...' : 'حفظ الفرع'}
+                {saving ? bi('جاري الحفظ...', 'Saving...') : bi('حفظ الفرع', 'Save Branch')}
               </button>
             </div>
           </form>
@@ -800,7 +918,9 @@ export function BranchManagement() {
             className="w-full max-w-md space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-              <h3 className="text-base font-bold text-[#161513]">تعديل الفرع</h3>
+              <h3 className="text-base font-bold text-[#161513]">
+                {bi('تعديل الفرع', 'Edit Branch')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingBranch(null)}
@@ -811,7 +931,9 @@ export function BranchManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اسم الفرع</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('اسم الفرع', 'Branch Name')}
+              </label>
               <input
                 type="text"
                 required
@@ -824,7 +946,9 @@ export function BranchManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اليوزر</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('اليوزر', 'Username')}
+              </label>
               <input
                 type="text"
                 required
@@ -841,14 +965,17 @@ export function BranchManagement() {
             {(() => {
               const currentAcc = branchUserMap.get(editingBranch.branchId);
               const nextClean = branchCode.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
-              const passwordRequired = !currentAcc || (Boolean(nextClean) && currentAcc.username !== nextClean);
+              const passwordRequired =
+                !currentAcc || (Boolean(nextClean) && currentAcc.username !== nextClean);
               return (
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                    {passwordRequired ? 'الباسورد' : 'الباسورد الجديد (اختياري)'}
+                    {passwordRequired
+                      ? bi('الباسورد', 'Password')
+                      : bi('الباسورد الجديد (اختياري)', 'New Password (Optional)')}
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                    <Lock className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required={passwordRequired}
@@ -858,22 +985,36 @@ export function BranchManagement() {
                       maxLength={128}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={passwordRequired ? 'أدخل الباسورد (6 أحرف على الأقل)' : 'اتركه فارغاً للإبقاء على الحالي'}
-                      className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                      placeholder={
+                        passwordRequired
+                          ? bi('أدخل الباسورد (6 أحرف على الأقل)', 'Enter password (min 6 chars)')
+                          : bi('اتركه فارغاً للإبقاء على الحالي', 'Leave empty to keep current')
+                      }
+                      className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2.5 pe-10 ps-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                      aria-label={
+                        showPassword
+                          ? bi('إخفاء الباسورد', 'Hide password')
+                          : bi('إظهار الباسورد', 'Show password')
+                      }
+                      className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed text-[#6E6A63]">
                     {passwordRequired
-                      ? `أدخل الباسورد ثم اضغط حفظ التعديلات لتفعيل الدخول فوراً بيوزر ${branchCode.trim().toUpperCase()}.`
-                      : 'اكتب أي باسورد جديد لتغييره فوراً دون الحاجة للباسورد القديم، أو اتركه فارغاً.'}
+                      ? bi(
+                          `أدخل الباسورد ثم اضغط حفظ التعديلات لتفعيل الدخول فوراً بيوزر ${branchCode.trim().toUpperCase()}.`,
+                          `Enter a password and click Save Changes to immediately enable login with ${branchCode.trim().toUpperCase()}.`,
+                        )
+                      : bi(
+                          'اكتب أي باسورد جديد لتغييره فوراً دون الحاجة للباسورد القديم، أو اتركه فارغاً.',
+                          'Enter any new password to replace it immediately, or leave empty to keep the current password.',
+                        )}
                   </p>
                 </div>
               );
@@ -885,14 +1026,14 @@ export function BranchManagement() {
                 onClick={() => setEditingBranch(null)}
                 className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
-                إلغاء
+                {bi('إلغاء', 'Cancel')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
+                {saving ? bi('جاري الحفظ...', 'Saving...') : bi('حفظ التعديلات', 'Save Changes')}
               </button>
             </div>
           </form>
@@ -912,7 +1053,7 @@ export function BranchManagement() {
           >
             <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
               <h3 className="text-base font-bold text-[#161513]">
-                تعيين يوزر وباسورد — {attachAccountBranch.branchName}
+                {bi('تعيين يوزر وباسورد', 'Set Branch Login')} — {attachAccountBranch.branchName}
               </h3>
               <button
                 type="button"
@@ -924,7 +1065,9 @@ export function BranchManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">اليوزر</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('اليوزر', 'Username')}
+              </label>
               <input
                 type="text"
                 required
@@ -939,9 +1082,11 @@ export function BranchManagement() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">الباسورد</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('الباسورد', 'Password')}
+              </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
+                <Lock className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6A63]" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
@@ -950,14 +1095,18 @@ export function BranchManagement() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="6 أحرف على الأقل"
-                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pl-10 pr-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
+                  placeholder={bi('6 أحرف على الأقل', 'At least 6 characters')}
+                  className="w-full rounded-lg border border-[#E6E3DC] py-2.5 pe-10 ps-9 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
+                  aria-label={
+                    showPassword
+                      ? bi('إخفاء الباسورد', 'Hide password')
+                      : bi('إظهار الباسورد', 'Show password')
+                  }
+                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#6E6A63] hover:text-[#161513]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -970,14 +1119,16 @@ export function BranchManagement() {
                 onClick={() => setAttachAccountBranch(null)}
                 className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
               >
-                إلغاء
+                {bi('إلغاء', 'Cancel')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="rounded-lg bg-[#111111] px-5 py-2 text-xs font-semibold text-white hover:bg-[#262421] disabled:opacity-50"
               >
-                {saving ? 'جاري التفعيل...' : 'حفظ وتفعيل'}
+                {saving
+                  ? bi('جاري التفعيل...', 'Activating...')
+                  : bi('حفظ وتفعيل', 'Save & Activate')}
               </button>
             </div>
           </form>
@@ -986,15 +1137,29 @@ export function BranchManagement() {
 
       <ConfirmDialog
         open={Boolean(toggleTarget)}
-        title={toggleTarget?.status === 'active' ? 'تأكيد إيقاف الفرع' : 'تأكيد إعادة تفعيل الفرع'}
+        title={
+          toggleTarget?.status === 'active'
+            ? bi('تأكيد إيقاف الفرع', 'Confirm Pause Branch')
+            : bi('تأكيد إعادة تفعيل الفرع', 'Confirm Reactivate Branch')
+        }
         description={
           toggleTarget
             ? toggleTarget.status === 'active'
-              ? `سيتم إيقاف فرع "${toggleTarget.branchName}" مؤقتاً، مع الاحتفاظ بكافة تقاريره التاريخية.`
-              : `سيتم إعادة تفعيل فرع "${toggleTarget.branchName}" ليعود لاستقبال التقارير اليومية.`
+              ? bi(
+                  `سيتم إيقاف فرع "${toggleTarget.branchName}" مؤقتاً، مع الاحتفاظ بكافة تقاريره التاريخية.`,
+                  `Branch "${toggleTarget.branchName}" will be temporarily paused while preserving all historical reports.`,
+                )
+              : bi(
+                  `سيتم إعادة تفعيل فرع "${toggleTarget.branchName}" ليعود لاستقبال التقارير اليومية.`,
+                  `Branch "${toggleTarget.branchName}" will be reactivated to resume submitting daily reports.`,
+                )
             : ''
         }
-        confirmLabel={toggleTarget?.status === 'active' ? 'إيقاف الفرع' : 'إعادة التفعيل'}
+        confirmLabel={
+          toggleTarget?.status === 'active'
+            ? bi('إيقاف الفرع', 'Pause Branch')
+            : bi('إعادة التفعيل', 'Reactivate')
+        }
         variant={toggleTarget?.status === 'active' ? 'danger' : 'primary'}
         loading={saving}
         onConfirm={() => void handleConfirmToggle()}
@@ -1003,13 +1168,16 @@ export function BranchManagement() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="تأكيد حذف الفرع نهائياً"
+        title={bi('تأكيد حذف الفرع نهائياً', 'Confirm Permanent Branch Deletion')}
         description={
           deleteTarget
-            ? `هل أنت متأكد من حذف فرع "${deleteTarget.branchName}" (${deleteTarget.branchCode})؟ سيتم حذف الفرع وإلغاء بيانات دخوله نهائياً مع الاحتفاظ بالتقارير السابقة.`
+            ? bi(
+                `هل أنت متأكد من حذف فرع "${deleteTarget.branchName}" (${deleteTarget.branchCode})؟ سيتم حذف الفرع وإلغاء بيانات دخوله نهائياً مع الاحتفاظ بالتقارير السابقة.`,
+                `Are you sure you want to permanently delete "${deleteTarget.branchName}" (${deleteTarget.branchCode})? Its login credentials will be revoked while previous reports remain preserved.`,
+              )
             : ''
         }
-        confirmLabel="حذف الفرع نهائياً"
+        confirmLabel={bi('حذف الفرع نهائياً', 'Delete Branch Permanently')}
         variant="danger"
         loading={saving}
         onConfirm={() => void handleConfirmDeleteBranch()}

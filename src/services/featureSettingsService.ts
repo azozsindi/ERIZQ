@@ -24,6 +24,7 @@ export interface FeatureSettings {
   dailyMissingAlertEnabled: boolean;
   dailyMissingAlertHour: number; // 0..23 in Asia/Riyadh (default 7 => 07:00 AM)
   dailyMissingAlertTarget: MissingAlertTargetDay;
+  reportAnalystEnabled: boolean;
 }
 
 export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = {
@@ -35,6 +36,7 @@ export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = {
   dailyMissingAlertEnabled: true,
   dailyMissingAlertHour: 7,
   dailyMissingAlertTarget: 'yesterday',
+  reportAnalystEnabled: true,
 };
 
 const STORAGE_KEY = 'erizq_feature_settings_v1';
@@ -80,6 +82,10 @@ function normalizeFeatureSettings(raw?: Partial<FeatureSettings> | Record<string
         : DEFAULT_FEATURE_SETTINGS.dailyMissingAlertEnabled,
     dailyMissingAlertHour,
     dailyMissingAlertTarget,
+    reportAnalystEnabled:
+      typeof obj.reportAnalystEnabled === 'boolean'
+        ? obj.reportAnalystEnabled
+        : DEFAULT_FEATURE_SETTINGS.reportAnalystEnabled,
   };
 }
 
@@ -200,6 +206,7 @@ export async function saveFeatureSettings(
   const alertLabel = normalized.dailyMissingAlertEnabled
     ? `مفعّل (${String(normalized.dailyMissingAlertHour).padStart(2, '0')}:00 ص)`
     : 'موقوف';
+  const analystLabel = normalized.reportAnalystEnabled ? 'مفعّل' : 'موقوف';
 
   await setDoc(doc(db, 'auditLogs', auditId), {
     auditId,
@@ -217,7 +224,7 @@ export async function saveFeatureSettings(
       kind: 'feature_settings',
       ...normalized,
     },
-    reason: `تحديث إعدادات المزايا الاختيارية — ضريبة القيمة المضافة: ${vatLabel} | تنبيه الفروع المتأخرة: ${alertLabel}`,
+    reason: `تحديث إعدادات المزايا الاختيارية — ضريبة القيمة المضافة: ${vatLabel} | تنبيه الفروع المتأخرة: ${alertLabel} | موظف تحليل التقارير: ${analystLabel}`,
     timestamp: serverTimestamp(),
   });
 

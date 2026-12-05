@@ -16,6 +16,7 @@ import {
   isIamPermissionError,
   verifyProjectIdToken,
 } from './server/firebaseAdmin.ts';
+import { handleReportAnalystChat } from './server/reportAnalyst.ts';
 
 dotenv.config();
 
@@ -944,6 +945,15 @@ async function startServer() {
       res.status(500).json({ error: 'تعذر إنشاء ملف CSV.' });
     }
   });
+
+  // Admin-only AI Report Analyst (موظف تحليل التقارير) — read-only financial analysis over SSE
+  app.post(
+    '/api/analyst/chat',
+    rateLimiter(25, 60_000),
+    requireFirebaseAuth,
+    requireFirebaseAdmin,
+    handleReportAnalystChat,
+  );
 
   // Explicit JSON 404 for any unmatched /api/* route
   app.all('/api/*', (_req, res) => {

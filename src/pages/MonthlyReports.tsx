@@ -25,6 +25,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from '../contexts/AuthContext';
+import { AppLanguage, useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import { fetchBranchesForUser } from '../services/branchService';
 import {
@@ -44,23 +45,25 @@ import {
 } from '../services/targetService';
 import { Branch, DailyReport } from '../types/erizq';
 import {
-  ARABIC_MONTHS,
   computeBranchCashLedger,
   formatSARFromHalalas,
   getCarryoverBeforeDate,
+  getCurrencyUnit,
+  getMonths,
   getRiyadhMonthIso,
   getRiyadhYear,
   parseMoneyToHalalas,
 } from '../utils/finance';
 
-function formatMonthArabic(monthKey: string): string {
+function formatMonthLabel(monthKey: string, lang: AppLanguage): string {
   const [y, m] = monthKey.split('-');
-  const label = ARABIC_MONTHS.find((item) => item.value === m)?.label || m;
+  const label = getMonths(lang).find((item) => item.value === m)?.label || m;
   return `${label} ${y}`;
 }
 
 export function MonthlyReports() {
   const { profile } = useAuth();
+  const { lang, bi } = useLanguage();
   const { notify } = useToast();
 
   const currentMonthIso = getRiyadhMonthIso();
@@ -84,6 +87,8 @@ export function MonthlyReports() {
   const targetMonthKey = `${selectedYear}-${selectedMonth}`;
   const prevMonthKey = useMemo(() => getPreviousMonthKey(targetMonthKey), [targetMonthKey]);
   const monthProgress = useMemo(() => getMonthProgressInfo(targetMonthKey), [targetMonthKey]);
+  const months = useMemo(() => getMonths(lang), [lang]);
+  const currencyUnit = getCurrencyUnit(lang);
 
   useEffect(() => {
     if (!profile) return;
@@ -99,7 +104,9 @@ export function MonthlyReports() {
         setBranches(brList);
       })
       .catch((err) => {
-        if (active) notify('error', 'تعذر تحميل التقارير الشهرية', parseArabicError(err));
+        if (active) {
+          notify('error', bi('تعذر تحميل التقارير الشهرية', 'Failed to load monthly reports'), parseArabicError(err));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -170,7 +177,6 @@ export function MonthlyReports() {
     return map;
   }, [reports, prevMonthKey]);
 
-  // Unified branch closing summary rows (includes every active branch in scope, or branch with reports in this month)
   const branchClosingRows = useMemo<MonthlyClosingBranchRow[]>(() => {
     const monthStartIso = `${targetMonthKey}-01`;
     const activeBranchesInScope = branches.filter((b) => {
@@ -252,7 +258,7 @@ export function MonthlyReports() {
       });
     });
 
-    return rows.sort((a, b) => b.totalSalesHalalas - a.totalSalesHalalas || a.branchName.localeCompare(b.branchName, 'ar'));
+    return rows.sort((a, b) => b.totalSalesHalalas - a.totalSalesHalalas || a.branchName.localeCompare(b.branchName, lang));
   }, [
     branches,
     monthReports,
@@ -262,6 +268,7 @@ export function MonthlyReports() {
     reportsByBranchAll,
     targetsByBranch,
     prevSalesByBranch,
+    lang,
   ]);
 
   const totals = useMemo(() => {
@@ -341,13 +348,13 @@ export function MonthlyReports() {
     return Array.from(set).sort((a, b) => b - a);
   }, [reports]);
 
-  const monthArabicLabel = ARABIC_MONTHS.find((m) => m.value === selectedMonth)?.label || selectedMonth;
-  const fullMonthLabel = `${monthArabicLabel} ${selectedYear}`;
-  const prevMonthFullLabel = formatMonthArabic(prevMonthKey);
+  const monthNameLabel = months.find((m) => m.value === selectedMonth)?.label || selectedMonth;
+  const fullMonthLabel = `${monthNameLabel} ${selectedYear}`;
+  const prevMonthFullLabel = formatMonthLabel(prevMonthKey, lang);
   const branchLabel =
     selectedBranchId === 'all'
-      ? 'جميع الفروع'
-      : branches.find((b) => b.branchId === selectedBranchId)?.branchName || 'فرع محدد';
+      ? bi('جميع الفروع', 'All Branches')
+      : branches.find((b) => b.branchId === selectedBranchId)?.branchName || bi('فرع محدد', 'Selected Branch');
 
   // Target KPI math
   const overallTargetPct =
@@ -387,7 +394,13 @@ export function MonthlyReports() {
       });
     setDraftTargets(copied);
     setEditingTargets(true);
-    notify('info', `تم نسخ أهداف ${prevMonthFullLabel} — اضغط «حفظ الأهداف» للاعتماد`);
+    notify(
+      'info',
+      bi(
+        `تم نسخ أهداف ${prevMonthFullLabel} — اضغط «حفظ الأهداف» للاعتماد`,
+        `Copied targets from ${prevMonthFullLabel} — click "Save Targets" to confirm`,
+      ),
+    );
   };
 
   const handleSaveTargets = async (e: React.FormEvent) => {
@@ -410,16 +423,19 @@ export function MonthlyReports() {
       );
       setTargetsByBranch(saved);
       setEditingTargets(false);
-      notify('success', `تم حفظ أهداف المبيعات لشهر ${fullMonthLabel}`);
+      notify(
+        'success',
+        bi(`تم حفظ أهداف المبيعات لشهر ${fullMonthLabel}`, `Saved sales targets for ${fullMonthLabel}`),
+      );
     } catch (err) {
-      notify('error', 'تعذر حفظ الأهداف الشهرية', parseArabicError(err));
+      notify('error', bi('تعذر حفظ الأهداف الشهرية', 'Failed to save monthly targets'), parseArabicError(err));
     } finally {
       setSavingTargets(false);
     }
   };
 
   const exportPayload = {
-    title: `التقرير المالي الشهري — ${fullMonthLabel}`,
+    title: bi(`التقرير المالي الشهري — ${fullMonthLabel}`, `Monthly Financial Report — ${fullMonthLabel}`),
     dateRangeLabel: fullMonthLabel,
     branchLabel,
     reports: monthReports,
@@ -456,7 +472,7 @@ export function MonthlyReports() {
             onChange={(e) => setSelectedMonth(e.target.value)}
             className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513]"
           >
-            {ARABIC_MONTHS.map((m) => (
+            {months.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
               </option>
@@ -481,7 +497,7 @@ export function MonthlyReports() {
               onChange={(e) => setSelectedBranchId(e.target.value)}
               className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513]"
             >
-              <option value="all">جميع الفروع</option>
+              <option value="all">{bi('جميع الفروع', 'All Branches')}</option>
               {branches.map((b) => (
                 <option key={b.branchId} value={b.branchId}>
                   {b.branchName}
@@ -499,7 +515,7 @@ export function MonthlyReports() {
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111111] px-4 py-2 text-xs font-bold text-[#EAE6DF] transition-colors hover:bg-[#262421] disabled:opacity-50 whitespace-nowrap"
           >
             <FileCheck2 className="h-3.5 w-3.5 text-[#C6B697]" />
-            <span>تقرير الإغلاق الشهري (للمحاسب)</span>
+            <span>{bi('تقرير الإغلاق الشهري (للمحاسب)', 'Monthly Closing Report (Accountant)')}</span>
           </button>
 
           <button
@@ -509,9 +525,9 @@ export function MonthlyReports() {
               setExporting(true);
               try {
                 await exportReportsToExcel(exportPayload);
-                notify('success', 'تم تصدير التقرير الشهري إلى Excel');
+                notify('success', bi('تم تصدير التقرير الشهري إلى Excel', 'Monthly report exported to Excel'));
               } catch (err) {
-                notify('error', 'فشل التصدير', parseArabicError(err));
+                notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
               } finally {
                 setExporting(false);
               }
@@ -529,9 +545,9 @@ export function MonthlyReports() {
               setExporting(true);
               try {
                 await exportReportsToCsv(exportPayload);
-                notify('success', 'تم تصدير التقرير الشهري إلى CSV');
+                notify('success', bi('تم تصدير التقرير الشهري إلى CSV', 'Monthly report exported to CSV'));
               } catch (err) {
-                notify('error', 'فشل التصدير', parseArabicError(err));
+                notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
               } finally {
                 setExporting(false);
               }
@@ -549,7 +565,7 @@ export function MonthlyReports() {
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>التفاصيل PDF</span>
+            <span>{bi('التفاصيل PDF', 'Details PDF')}</span>
           </button>
         </div>
       </section>
@@ -558,8 +574,8 @@ export function MonthlyReports() {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            label: 'إجمالي المبيعات الشهرية',
-            value: formatSARFromHalalas(totals.totalSalesHalalas),
+            label: bi('إجمالي المبيعات الشهرية', 'Monthly Total Sales'),
+            value: formatSARFromHalalas(totals.totalSalesHalalas, true, lang),
             sub:
               growthPercent !== null ? (
                 <span
@@ -573,39 +589,41 @@ export function MonthlyReports() {
                     <TrendingDown className="h-3.5 w-3.5" />
                   )}
                   {growthPercent >= 0 ? '+' : ''}
-                  {growthPercent.toFixed(1)}% عن {prevMonthFullLabel}
+                  {growthPercent.toFixed(1)}% {bi(`عن ${prevMonthFullLabel}`, `vs ${prevMonthFullLabel}`)}
                 </span>
               ) : (
-                <span className="text-xs text-[#6E6A63]">لا توجد بيانات في {prevMonthFullLabel}</span>
+                <span className="text-xs text-[#6E6A63]">
+                  {bi(`لا توجد بيانات في ${prevMonthFullLabel}`, `No data in ${prevMonthFullLabel}`)}
+                </span>
               ),
           },
           {
-            label: 'صافي المبيعات الشهرية',
-            value: formatSARFromHalalas(totals.netSalesHalalas),
+            label: bi('صافي المبيعات الشهرية', 'Monthly Net Sales'),
+            value: formatSARFromHalalas(totals.netSalesHalalas, true, lang),
             sub: (
               <span className="text-xs text-[#6E6A63]">
-                المصروفات:{' '}
+                {bi('المصروفات:', 'Expenses:')}{' '}
                 <span className="font-mono tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(totals.expensesHalalas)}
+                  {formatSARFromHalalas(totals.expensesHalalas, true, lang)}
                 </span>
               </span>
             ),
           },
           {
-            label: 'توزيع التحصيل (كاش / شبكة)',
-            value: formatSARFromHalalas(totals.cashHalalas),
+            label: bi('توزيع التحصيل (كاش / شبكة)', 'Collection Mix (Cash / Card)'),
+            value: formatSARFromHalalas(totals.cashHalalas, true, lang),
             sub: (
               <span className="text-xs text-[#6E6A63]">
-                الشبكة:{' '}
+                {bi('الشبكة:', 'Card:')}{' '}
                 <span className="font-mono font-medium text-[#262421] tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(totals.cardHalalas)}
+                  {formatSARFromHalalas(totals.cardHalalas, true, lang)}
                 </span>
               </span>
             ),
           },
           {
-            label: 'الإيداعات والرصيد المرحّل للتالي',
-            value: formatSARFromHalalas(totals.depositHalalas),
+            label: bi('الإيداعات والرصيد المرحّل للتالي', 'Deposits & Closing Carryover'),
+            value: formatSARFromHalalas(totals.depositHalalas, true, lang),
             sub: (
               <span
                 className={`font-mono text-xs font-medium tabular-nums ${
@@ -617,8 +635,11 @@ export function MonthlyReports() {
                 }`}
               >
                 {totals.closingCarryoverHalalas === 0
-                  ? 'كامل الأرصدة النقدية مودعة'
-                  : `الرصيد المرحّل: ${formatSARFromHalalas(totals.closingCarryoverHalalas)}`}
+                  ? bi('كامل الأرصدة النقدية مودعة', 'All cash balances deposited')
+                  : bi(
+                      `الرصيد المرحّل: ${formatSARFromHalalas(totals.closingCarryoverHalalas, true, lang)}`,
+                      `Carryover: ${formatSARFromHalalas(totals.closingCarryoverHalalas, true, lang)}`,
+                    )}
               </span>
             ),
           },
@@ -633,7 +654,7 @@ export function MonthlyReports() {
         ))}
       </section>
 
-      {/* ==================== MONTHLY SALES TARGETS SECTION (ADMIN) ==================== */}
+      {/* MONTHLY SALES TARGETS SECTION (ADMIN) */}
       {isAdmin && (
         <section className="rounded-xl border border-[#E6E3DC] bg-white p-5">
           <div className="flex flex-col gap-3 border-b border-[#E6E3DC] pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -641,15 +662,21 @@ export function MonthlyReports() {
               <div className="flex items-center gap-2">
                 <Target className="h-4 w-4 text-[#8F7748]" />
                 <h3 className="text-sm font-bold text-[#161513]">
-                  أهداف المبيعات الشهرية للفروع — {fullMonthLabel}
+                  {bi(`أهداف المبيعات الشهرية للفروع — ${fullMonthLabel}`, `Monthly Branch Sales Targets — ${fullMonthLabel}`)}
                 </h3>
               </div>
               <p className="mt-1 text-xs text-[#6E6A63]">
                 {monthProgress.isCurrentMonth
-                  ? `اليوم ${monthProgress.elapsedDays} من ${monthProgress.totalDays} · المتبقي ${monthProgress.remainingDays} يوماً · وتيرة الشهر المتوقعة ${monthProgress.expectedPacePct.toFixed(0)}%`
+                  ? bi(
+                      `اليوم ${monthProgress.elapsedDays} من ${monthProgress.totalDays} · المتبقي ${monthProgress.remainingDays} يوماً · وتيرة الشهر المتوقعة ${monthProgress.expectedPacePct.toFixed(0)}%`,
+                      `Day ${monthProgress.elapsedDays} of ${monthProgress.totalDays} · ${monthProgress.remainingDays} days left · Expected pace ${monthProgress.expectedPacePct.toFixed(0)}%`,
+                    )
                   : monthProgress.isPastMonth
-                    ? `تقييم الإنجاز النهائي لشهر ${fullMonthLabel} (${monthProgress.totalDays} يوماً)`
-                    : `تخطيط أهداف شهر ${fullMonthLabel}`}
+                    ? bi(
+                        `تقييم الإنجاز النهائي لشهر ${fullMonthLabel} (${monthProgress.totalDays} يوماً)`,
+                        `Final achievement review for ${fullMonthLabel} (${monthProgress.totalDays} days)`,
+                      )
+                    : bi(`تخطيط أهداف شهر ${fullMonthLabel}`, `Target planning for ${fullMonthLabel}`)}
               </p>
             </div>
 
@@ -662,7 +689,7 @@ export function MonthlyReports() {
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#DFD8CA] bg-[#FAF7F0] px-3 py-1.5 text-xs font-semibold text-[#8F7748] transition-colors hover:bg-[#F3ECE0] whitespace-nowrap"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>نسخ أهداف {prevMonthFullLabel}</span>
+                    <span>{bi(`نسخ أهداف ${prevMonthFullLabel}`, `Copy ${prevMonthFullLabel} Targets`)}</span>
                   </button>
                 )}
                 <button
@@ -672,7 +699,11 @@ export function MonthlyReports() {
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
                 >
                   <Edit3 className="h-3.5 w-3.5 text-[#8F7748]" />
-                  <span>{totals.targetHalalas > 0 ? 'تعديل الأهداف' : 'تحديد أهداف الفروع'}</span>
+                  <span>
+                    {totals.targetHalalas > 0
+                      ? bi('تعديل الأهداف', 'Edit Targets')
+                      : bi('تحديد أهداف الفروع', 'Set Branch Targets')}
+                  </span>
                 </button>
               </div>
             )}
@@ -697,7 +728,7 @@ export function MonthlyReports() {
                         </label>
                         {prevVal > 0 && (
                           <span className="font-mono text-[10px] text-[#6E6A63]" dir="ltr">
-                            السابق: {formatSARFromHalalas(prevVal, false)}
+                            {bi('السابق:', 'Prior:')} {formatSARFromHalalas(prevVal, false, lang)}
                           </span>
                         )}
                       </div>
@@ -720,7 +751,7 @@ export function MonthlyReports() {
                           dir="ltr"
                         />
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[#6E6A63]">
-                          ر.س
+                          {currencyUnit}
                         </span>
                       </div>
                     </div>
@@ -730,10 +761,12 @@ export function MonthlyReports() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E3DC] pt-4">
                 <div className="text-xs text-[#6E6A63]">
-                  إجمالي الأهداف المدخلة:{' '}
+                  {bi('إجمالي الأهداف المدخلة:', 'Total Entered Targets:')}{' '}
                   <span className="font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
                     {formatSARFromHalalas(
                       Object.values(draftTargets).reduce((s, v) => s + parseMoneyToHalalas(v), 0),
+                      true,
+                      lang,
                     )}
                   </span>
                 </div>
@@ -745,7 +778,7 @@ export function MonthlyReports() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E6E3DC] px-3.5 py-2 text-xs font-medium text-[#6E6A63] hover:bg-[#F6F5F2]"
                   >
                     <X className="h-3.5 w-3.5" />
-                    <span>إلغاء</span>
+                    <span>{bi('إلغاء', 'Cancel')}</span>
                   </button>
                   <button
                     type="submit"
@@ -753,19 +786,22 @@ export function MonthlyReports() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111111] px-4 py-2 text-xs font-bold text-[#EAE6DF] hover:bg-[#262421] disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5 text-[#C6B697]" />
-                    <span>{savingTargets ? 'جاري الحفظ...' : 'حفظ الأهداف'}</span>
+                    <span>{savingTargets ? bi('جاري الحفظ...', 'Saving...') : bi('حفظ الأهداف', 'Save Targets')}</span>
                   </button>
                 </div>
               </div>
             </form>
           ) : totals.targetHalalas === 0 ? (
-            <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-lg bg-[#F6F5F2] px-5 py-6 text-center sm:flex-row sm:text-right">
+            <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-lg bg-[#F6F5F2] px-5 py-6 text-center sm:flex-row sm:text-start">
               <div>
                 <p className="text-xs font-semibold text-[#161513]">
-                  لم يتم تحديد أهداف مبيعات لشهر {fullMonthLabel} بعد
+                  {bi(`لم يتم تحديد أهداف مبيعات لشهر ${fullMonthLabel} بعد`, `No sales targets set for ${fullMonthLabel} yet`)}
                 </p>
                 <p className="mt-1 text-xs text-[#6E6A63]">
-                  حدّد الهدف الشهري لكل فرع لمتابعة نسبة الإنجاز يومياً، المتوسط اليومي المطلوب، وتضمينها في تقرير الإغلاق الشهري.
+                  {bi(
+                    'حدّد الهدف الشهري لكل فرع لمتابعة نسبة الإنجاز يومياً، المتوسط اليومي المطلوب، وتضمينها في تقرير الإغلاق الشهري.',
+                    'Set monthly targets per branch to track daily achievement, required daily pace, and include them in the closing report.',
+                  )}
                 </p>
               </div>
               <button
@@ -775,7 +811,7 @@ export function MonthlyReports() {
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#111111] px-4 py-2 text-xs font-semibold text-[#EAE6DF] hover:bg-[#262421] disabled:opacity-50 whitespace-nowrap"
               >
                 <Target className="h-3.5 w-3.5 text-[#C6B697]" />
-                <span>تحديد الأهداف الآن</span>
+                <span>{bi('تحديد الأهداف الآن', 'Set Targets Now')}</span>
               </button>
             </div>
           ) : (
@@ -784,7 +820,9 @@ export function MonthlyReports() {
               <div className="grid grid-cols-1 gap-4 rounded-xl bg-[#FAF8F4] p-4 lg:grid-cols-12 lg:items-center">
                 <div className="lg:col-span-5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#6E6A63]">نسبة الإنجاز الإجمالية</span>
+                    <span className="text-xs font-semibold text-[#6E6A63]">
+                      {bi('نسبة الإنجاز الإجمالية', 'Overall Achievement')}
+                    </span>
                     <span className="font-mono text-lg font-bold text-[#111111] tabular-nums">
                       {overallTargetPct !== null ? `${overallTargetPct.toFixed(1)}%` : '0%'}
                     </span>
@@ -803,24 +841,26 @@ export function MonthlyReports() {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-[11px] text-[#6E6A63]">
                     <span>
-                      المحقق:{' '}
+                      {bi('المحقق:', 'Actual:')}{' '}
                       <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(totals.totalSalesHalalas)}
+                        {formatSARFromHalalas(totals.totalSalesHalalas, true, lang)}
                       </strong>
                     </span>
                     <span>
-                      الهدف:{' '}
+                      {bi('الهدف:', 'Target:')}{' '}
                       <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(totals.targetHalalas)}
+                        {formatSARFromHalalas(totals.targetHalalas, true, lang)}
                       </strong>
                     </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 border-t border-[#E6E3DC] pt-3 sm:grid-cols-3 lg:col-span-7 lg:border-t-0 lg:border-r lg:pr-4 lg:pt-0">
+                <div className="grid grid-cols-2 gap-3 border-t border-[#E6E3DC] pt-3 sm:grid-cols-3 lg:col-span-7 lg:border-s lg:border-t-0 lg:ps-4 lg:pt-0">
                   <div>
                     <p className="text-[11px] text-[#6E6A63]">
-                      {surplusTargetHalalas > 0 ? 'فائض عن الهدف' : 'المتبقي للهدف'}
+                      {surplusTargetHalalas > 0
+                        ? bi('فائض عن الهدف', 'Above Target')
+                        : bi('المتبقي للهدف', 'Remaining to Target')}
                     </p>
                     <p
                       className={`mt-1 font-mono text-sm font-bold tabular-nums ${
@@ -829,33 +869,38 @@ export function MonthlyReports() {
                       dir="ltr"
                     >
                       {surplusTargetHalalas > 0
-                        ? `+${formatSARFromHalalas(surplusTargetHalalas)}`
-                        : formatSARFromHalalas(remainingTargetHalalas)}
+                        ? `+${formatSARFromHalalas(surplusTargetHalalas, true, lang)}`
+                        : formatSARFromHalalas(remainingTargetHalalas, true, lang)}
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-[11px] text-[#6E6A63]">المطلوب يومياً</p>
+                    <p className="text-[11px] text-[#6E6A63]">{bi('المطلوب يومياً', 'Required Daily')}</p>
                     <p className="mt-1 font-mono text-sm font-bold text-[#8F7748] tabular-nums" dir="ltr">
-                      {requiredDailyHalalas > 0 ? formatSARFromHalalas(requiredDailyHalalas) : '—'}
+                      {requiredDailyHalalas > 0 ? formatSARFromHalalas(requiredDailyHalalas, true, lang) : '—'}
                     </p>
                     <p className="mt-0.5 text-[10px] text-[#6E6A63]">
                       {monthProgress.remainingDays > 0
-                        ? `خلال ${monthProgress.remainingDays} يوماً متبقياً`
-                        : 'انتهى الشهر'}
+                        ? bi(`خلال ${monthProgress.remainingDays} يوماً متبقياً`, `Over ${monthProgress.remainingDays} remaining days`)
+                        : bi('انتهى الشهر', 'Month ended')}
                     </p>
                   </div>
 
                   <div className="col-span-2 sm:col-span-1">
                     <p className="text-[11px] text-[#6E6A63]">
-                      {monthProgress.isCurrentMonth ? 'التوقع بنهاية الشهر' : 'المحقق النهائي'}
+                      {monthProgress.isCurrentMonth
+                        ? bi('التوقع بنهاية الشهر', 'Projected Month-End')
+                        : bi('المحقق النهائي', 'Final Actual')}
                     </p>
                     <p className="mt-1 font-mono text-sm font-bold text-[#161513] tabular-nums" dir="ltr">
-                      {formatSARFromHalalas(projectedMonthSalesHalalas)}
+                      {formatSARFromHalalas(projectedMonthSalesHalalas, true, lang)}
                     </p>
                     <p className="mt-0.5 text-[10px] text-[#6E6A63]">
                       {totals.targetHalalas > 0
-                        ? `${((projectedMonthSalesHalalas / totals.targetHalalas) * 100).toFixed(0)}% من الهدف`
+                        ? bi(
+                            `${((projectedMonthSalesHalalas / totals.targetHalalas) * 100).toFixed(0)}% من الهدف`,
+                            `${((projectedMonthSalesHalalas / totals.targetHalalas) * 100).toFixed(0)}% of target`,
+                          )
                         : '—'}
                     </p>
                   </div>
@@ -870,12 +915,12 @@ export function MonthlyReports() {
                   const diff = row.totalSalesHalalas - row.targetHalalas;
                   const statusInfo =
                     pct === null
-                      ? { label: 'بدون هدف محدد', color: 'text-[#6E6A63]' }
+                      ? { label: bi('بدون هدف محدد', 'No target set'), color: 'text-[#6E6A63]' }
                       : pct >= 100
-                        ? { label: 'تم تحقيق الهدف', color: 'text-[#15803D]' }
+                        ? { label: bi('تم تحقيق الهدف', 'Target achieved'), color: 'text-[#15803D]' }
                         : pct >= monthProgress.expectedPacePct * 0.9
-                          ? { label: 'على المسار', color: 'text-[#111111]' }
-                          : { label: 'أقل من الوتيرة المتوقعة', color: 'text-[#B45309]' };
+                          ? { label: bi('على المسار', 'On track'), color: 'text-[#111111]' }
+                          : { label: bi('أقل من الوتيرة المتوقعة', 'Behind pace'), color: 'text-[#B45309]' };
 
                   return (
                     <div
@@ -886,19 +931,17 @@ export function MonthlyReports() {
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-[#161513]">{row.branchName}</span>
-                            <span className="text-[#BDB7AC]" aria-hidden="true">
-                              ·
-                            </span>
+                            <span className="text-[#BDB7AC]" aria-hidden="true">·</span>
                             <span className={`font-semibold ${statusInfo.color}`}>{statusInfo.label}</span>
                           </div>
                           <div className="font-mono text-xs tabular-nums" dir="ltr">
                             <span className="font-bold text-[#111111]">
-                              {formatSARFromHalalas(row.totalSalesHalalas, false)}
+                              {formatSARFromHalalas(row.totalSalesHalalas, false, lang)}
                             </span>
                             {row.targetHalalas > 0 && (
                               <span className="text-[#6E6A63]">
                                 {' '}
-                                / {formatSARFromHalalas(row.targetHalalas)}
+                                / {formatSARFromHalalas(row.targetHalalas, true, lang)}
                               </span>
                             )}
                           </div>
@@ -932,8 +975,11 @@ export function MonthlyReports() {
                             dir="ltr"
                           >
                             {diff >= 0
-                              ? `+${formatSARFromHalalas(diff, false)}`
-                              : `متبقي ${formatSARFromHalalas(Math.abs(diff), false)}`}
+                              ? `+${formatSARFromHalalas(diff, false, lang)}`
+                              : bi(
+                                  `متبقي ${formatSARFromHalalas(Math.abs(diff), false, lang)}`,
+                                  `Left ${formatSARFromHalalas(Math.abs(diff), false, lang)}`,
+                                )}
                           </span>
                         )}
                       </div>
@@ -949,10 +995,12 @@ export function MonthlyReports() {
       {/* Charts */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
-          <h3 className="text-sm font-bold text-[#161513]">الأداء اليومي خلال شهر {fullMonthLabel}</h3>
+          <h3 className="text-sm font-bold text-[#161513]">
+            {bi(`الأداء اليومي خلال شهر ${fullMonthLabel}`, `Daily Performance — ${fullMonthLabel}`)}
+          </h3>
           {dailySeries.length === 0 ? (
             <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
-              لا توجد تقارير مسجلة لهذا الشهر.
+              {bi('لا توجد تقارير مسجلة لهذا الشهر.', 'No reports recorded for this month.')}
             </div>
           ) : (
             <div className="mt-4 h-72 w-full" dir="ltr">
@@ -963,14 +1011,14 @@ export function MonthlyReports() {
                   <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
                     formatter={(v: unknown) => [
-                      `${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
+                      `${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currencyUnit}`,
                     ]}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Line
                     type="monotone"
                     dataKey="totalSales"
-                    name="إجمالي المبيعات"
+                    name={bi('إجمالي المبيعات', 'Total Sales')}
                     stroke="#111111"
                     strokeWidth={2.5}
                     dot={{ r: 3 }}
@@ -978,7 +1026,7 @@ export function MonthlyReports() {
                   <Line
                     type="monotone"
                     dataKey="netSales"
-                    name="صافي المبيعات"
+                    name={bi('صافي المبيعات', 'Net Sales')}
                     stroke="#C6B697"
                     strokeWidth={2}
                     dot={{ r: 3 }}
@@ -992,12 +1040,12 @@ export function MonthlyReports() {
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-5">
           <h3 className="text-sm font-bold text-[#161513]">
             {totals.targetHalalas > 0
-              ? 'المبيعات المحققة مقابل الهدف حسب الفرع'
-              : 'مقارنة المبيعات الشهرية حسب الفرع'}
+              ? bi('المبيعات المحققة مقابل الهدف حسب الفرع', 'Actual Sales vs Target by Branch')
+              : bi('مقارنة المبيعات الشهرية حسب الفرع', 'Monthly Sales Comparison by Branch')}
           </h3>
           {branchClosingRows.length === 0 ? (
             <div className="mt-4 flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
-              لا توجد بيانات للمقارنة.
+              {bi('لا توجد بيانات للمقارنة.', 'No comparison data.')}
             </div>
           ) : (
             <div className="mt-4 h-72 w-full" dir="ltr">
@@ -1017,14 +1065,18 @@ export function MonthlyReports() {
                   <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
                     formatter={(v: unknown) => [
-                      `${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
+                      `${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currencyUnit}`,
                     ]}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="total" name="مبيعات الشهر" fill="#111111" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="total" name={bi('مبيعات الشهر', 'Month Sales')} fill="#111111" radius={[4, 4, 0, 0]} />
                   <Bar
                     dataKey="secondary"
-                    name={totals.targetHalalas > 0 ? 'الهدف الشهري' : `مبيعات ${prevMonthFullLabel}`}
+                    name={
+                      totals.targetHalalas > 0
+                        ? bi('الهدف الشهري', 'Monthly Target')
+                        : bi(`مبيعات ${prevMonthFullLabel}`, `${prevMonthFullLabel} Sales`)
+                    }
                     fill="#C6B697"
                     radius={[4, 4, 0, 0]}
                   />
@@ -1040,10 +1092,13 @@ export function MonthlyReports() {
         <div className="flex flex-col gap-2 border-b border-[#E6E3DC] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-bold text-[#161513]">
-              جدول الإغلاق المالي الشهري حسب الفرع — {fullMonthLabel}
+              {bi(`جدول الإغلاق المالي الشهري حسب الفرع — ${fullMonthLabel}`, `Monthly Financial Closing by Branch — ${fullMonthLabel}`)}
             </h3>
             <p className="mt-0.5 text-xs text-[#6E6A63]">
-              يعرض الرصيد الافتتاحي المرحّل من الشهر السابق، إجمالي المبيعات ونسبة النمو، الهدف، المصروفات، الإيداعات، والرصيد المرحّل للشهر القادم.
+              {bi(
+                'يعرض الرصيد الافتتاحي المرحّل من الشهر السابق، إجمالي المبيعات ونسبة النمو، الهدف، المصروفات، الإيداعات، والرصيد المرحّل للشهر القادم.',
+                'Shows opening carryover from prior month, total sales & growth, target achievement, expenses, deposits, and closing carryover.',
+              )}
             </p>
           </div>
           <button
@@ -1053,32 +1108,32 @@ export function MonthlyReports() {
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#DFD8CA] bg-[#FAF7F0] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:bg-[#F3ECE0] disabled:opacity-50 whitespace-nowrap"
           >
             <FileCheck2 className="h-3.5 w-3.5 text-[#8F7748]" />
-            <span>معاينة وطباعة الإغلاق</span>
+            <span>{bi('معاينة وطباعة الإغلاق', 'Preview & Print Closing')}</span>
           </button>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1060px] text-right text-xs">
+          <table className="w-full min-w-[1060px] text-start text-xs">
             <thead>
               <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
-                <th className="px-4 py-3 font-semibold">الفرع</th>
-                <th className="px-3 py-3 font-semibold">الأيام</th>
-                <th className="px-3 py-3 font-semibold">الرصيد الافتتاحي</th>
-                <th className="px-3 py-3 font-semibold">الكاش</th>
-                <th className="px-3 py-3 font-semibold">الشبكة</th>
-                <th className="px-3 py-3 font-semibold">إجمالي المبيعات</th>
-                <th className="px-3 py-3 font-semibold">عن الشهر السابق</th>
-                <th className="px-3 py-3 font-semibold">الهدف / الإنجاز</th>
-                <th className="px-3 py-3 font-semibold">المصروفات</th>
-                <th className="px-3 py-3 font-semibold">الإيداعات</th>
-                <th className="px-4 py-3 font-semibold">المرحّل للشهر التالي</th>
+                <th className="px-4 py-3 text-start font-semibold">{bi('الفرع', 'Branch')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الأيام', 'Days')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الرصيد الافتتاحي', 'Opening Bal.')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الكاش', 'Cash')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الشبكة', 'Card')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('إجمالي المبيعات', 'Total Sales')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('عن الشهر السابق', 'MoM Growth')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الهدف / الإنجاز', 'Target / Ach.')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('المصروفات', 'Expenses')}</th>
+                <th className="px-3 py-3 text-start font-semibold">{bi('الإيداعات', 'Deposits')}</th>
+                <th className="px-4 py-3 text-start font-semibold">{bi('المرحّل للشهر التالي', 'Closing Carry')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E3DC]">
               {branchClosingRows.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="px-4 py-10 text-center text-[#6E6A63]">
-                    لا توجد بيانات فروع مسجلة خلال شهر {fullMonthLabel}.
+                    {bi(`لا توجد بيانات فروع مسجلة خلال شهر ${fullMonthLabel}.`, `No branch records for ${fullMonthLabel}.`)}
                   </td>
                 </tr>
               ) : (
@@ -1095,16 +1150,16 @@ export function MonthlyReports() {
                       <td className="px-4 py-3 font-semibold text-[#161513]">{row.branchName}</td>
                       <td className="px-3 py-3 font-mono text-[#6E6A63] tabular-nums">{row.reportCount}</td>
                       <td className="px-3 py-3 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.openingCarryoverHalalas, false)}
+                        {formatSARFromHalalas(row.openingCarryoverHalalas, false, lang)}
                       </td>
                       <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.cashHalalas, false)}
+                        {formatSARFromHalalas(row.cashHalalas, false, lang)}
                       </td>
                       <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.cardHalalas, false)}
+                        {formatSARFromHalalas(row.cardHalalas, false, lang)}
                       </td>
                       <td className="px-3 py-3 font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.totalSalesHalalas, false)}
+                        {formatSARFromHalalas(row.totalSalesHalalas, false, lang)}
                       </td>
                       <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">
                         {rowGrowth !== null ? (
@@ -1130,8 +1185,8 @@ export function MonthlyReports() {
                             >
                               {rowAch?.toFixed(1)}%
                             </span>
-                            <span className="mr-1.5 text-[10px] text-[#6E6A63]">
-                              / {formatSARFromHalalas(row.targetHalalas, false)}
+                            <span className="ms-1.5 text-[10px] text-[#6E6A63]">
+                              / {formatSARFromHalalas(row.targetHalalas, false, lang)}
                             </span>
                           </div>
                         ) : (
@@ -1139,10 +1194,10 @@ export function MonthlyReports() {
                         )}
                       </td>
                       <td className="px-3 py-3 font-mono text-[#B45309] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.expensesHalalas, false)}
+                        {formatSARFromHalalas(row.expensesHalalas, false, lang)}
                       </td>
                       <td className="px-3 py-3 font-mono tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(row.depositHalalas, false)}
+                        {formatSARFromHalalas(row.depositHalalas, false, lang)}
                       </td>
                       <td
                         className={`px-4 py-3 font-mono tabular-nums ${
@@ -1154,7 +1209,7 @@ export function MonthlyReports() {
                         }`}
                         dir="ltr"
                       >
-                        {formatSARFromHalalas(row.closingCarryoverHalalas, false)}
+                        {formatSARFromHalalas(row.closingCarryoverHalalas, false, lang)}
                       </td>
                     </tr>
                   );
@@ -1164,19 +1219,19 @@ export function MonthlyReports() {
             {branchClosingRows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-[#111111] bg-[#FAF8F4] font-bold text-[#111111]">
-                  <td className="px-4 py-3.5">الإجمالي العام</td>
+                  <td className="px-4 py-3.5">{bi('الإجمالي العام', 'Grand Total')}</td>
                   <td className="px-3 py-3.5 font-mono tabular-nums">{totals.reportCount}</td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.openingCarryoverHalalas, false)}
+                    {formatSARFromHalalas(totals.openingCarryoverHalalas, false, lang)}
                   </td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.cashHalalas, false)}
+                    {formatSARFromHalalas(totals.cashHalalas, false, lang)}
                   </td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.cardHalalas, false)}
+                    {formatSARFromHalalas(totals.cardHalalas, false, lang)}
                   </td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.totalSalesHalalas, false)}
+                    {formatSARFromHalalas(totals.totalSalesHalalas, false, lang)}
                   </td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
                     {growthPercent !== null ? (
@@ -1196,10 +1251,10 @@ export function MonthlyReports() {
                     )}
                   </td>
                   <td className="px-3 py-3.5 font-mono text-[#B45309] tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.expensesHalalas, false)}
+                    {formatSARFromHalalas(totals.expensesHalalas, false, lang)}
                   </td>
                   <td className="px-3 py-3.5 font-mono tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(totals.depositHalalas, false)}
+                    {formatSARFromHalalas(totals.depositHalalas, false, lang)}
                   </td>
                   <td
                     className={`px-4 py-3.5 font-mono tabular-nums ${
@@ -1211,7 +1266,7 @@ export function MonthlyReports() {
                     }`}
                     dir="ltr"
                   >
-                    {formatSARFromHalalas(totals.closingCarryoverHalalas, false)}
+                    {formatSARFromHalalas(totals.closingCarryoverHalalas, false, lang)}
                   </td>
                 </tr>
               </tfoot>

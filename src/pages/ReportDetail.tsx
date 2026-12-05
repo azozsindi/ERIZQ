@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Edit3,
@@ -13,6 +14,7 @@ import {
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ReportStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import { fetchAuditLogsForReport } from '../services/auditService';
 import { printReportsAsPdf } from '../services/exportService';
@@ -30,13 +32,14 @@ import {
 } from '../services/reportService';
 import { AuditLog, DailyReport } from '../types/erizq';
 import {
-  AUDIT_ACTION_LABELS,
   calculateFinancialsFromHalalas,
   computeCashDepositBreakdown,
   formatArabicDate,
   formatRiyadhDateTime,
   formatSARFromHalalas,
+  getAuditActionLabel,
   getCarryoverBeforeDate,
+  getCurrencyUnit,
   parseMoneyToHalalas,
 } from '../utils/finance';
 
@@ -45,6 +48,7 @@ export function ReportDetail() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { profile } = useAuth();
+  const { lang, isAr, bi } = useLanguage();
   const { notify } = useToast();
 
   const [report, setReport] = useState<DailyReport | null>(null);
@@ -63,6 +67,8 @@ export function ReportDetail() {
   const [notesStr, setNotesStr] = useState('');
   const [reasonStr, setReasonStr] = useState('');
   const [rejectReason, setRejectReason] = useState('');
+
+  const currencyUnit = getCurrencyUnit(lang);
 
   const loadReport = async () => {
     if (!reportId) return;
@@ -86,7 +92,7 @@ export function ReportDetail() {
         }
       }
     } catch (err) {
-      notify('error', 'تعذر تحميل التقرير', parseArabicError(err));
+      notify('error', bi('تعذر تحميل التقرير', 'Failed to load report'), parseArabicError(err));
     } finally {
       setLoading(false);
     }
@@ -151,10 +157,12 @@ export function ReportDetail() {
     );
   }, [carryoverInfo.previousCashBalanceHalalas, report]);
 
+  const BackArrow = isAr ? ArrowRight : ArrowLeft;
+
   if (loading) {
     return (
       <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center text-sm text-[#6E6A63]">
-        جاري تحميل تفاصيل التقرير المالي...
+        {bi('جاري تحميل تفاصيل التقرير المالي...', 'Loading financial report details...')}
       </div>
     );
   }
@@ -162,13 +170,15 @@ export function ReportDetail() {
   if (!report) {
     return (
       <div className="rounded-xl border border-[#E6E3DC] bg-white p-10 text-center">
-        <p className="text-base font-bold text-[#161513]">التقرير غير موجود أو لا تملك صلاحية عرضه</p>
+        <p className="text-base font-bold text-[#161513]">
+          {bi('التقرير غير موجود أو لا تملك صلاحية عرضه', 'Report not found or you lack permission to view it')}
+        </p>
         <Link
           to="/reports"
           className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#111111] hover:underline"
         >
-          <ArrowRight className="h-4 w-4" />
-          <span>العودة إلى قائمة التقارير</span>
+          <BackArrow className="h-4 w-4" />
+          <span>{bi('العودة إلى قائمة التقارير', 'Back to Reports List')}</span>
         </Link>
       </div>
     );
@@ -185,7 +195,14 @@ export function ReportDetail() {
     e.preventDefault();
     if (!profile || busy) return;
     if ((isAdmin || canBranchRequestAmend) && !reasonStr.trim()) {
-      notify('warning', 'سبب التعديل مطلوب', 'يرجى كتابة سبب واضح للتعديل ليتم حفظه في سجل التدقيق.');
+      notify(
+        'warning',
+        bi('سبب التعديل مطلوب', 'Amendment reason is required'),
+        bi(
+          'يرجى كتابة سبب واضح للتعديل ليتم حفظه في سجل التدقيق.',
+          'Please provide a clear reason so it can be recorded in the audit log.',
+        ),
+      );
       return;
     }
 
@@ -194,7 +211,11 @@ export function ReportDetail() {
     const expenses = expStr.trim() === '' ? 0 : Number(expStr);
     const deposit = depStr.trim() === '' ? 0 : Number(depStr);
     if ([cash, card, expenses, deposit].some((v) => !Number.isFinite(v) || v < 0)) {
-      notify('error', 'قيم مالية غير صالحة', 'تأكد من إدخال قيم موجبة أو صفر فقط.');
+      notify(
+        'error',
+        bi('قيم مالية غير صالحة', 'Invalid financial values'),
+        bi('تأكد من إدخال قيم موجبة أو صفر فقط.', 'Ensure only non-negative numbers or zero are entered.'),
+      );
       return;
     }
 
@@ -206,7 +227,14 @@ export function ReportDetail() {
           { cash, card, expenses, deposit, notes: notesStr, reason: reasonStr },
           profile,
         );
-        notify('success', 'تم تعديل واعتماد التقرير بنجاح', 'تم حفظ القيم الأصلية وتوثيق التعديل في سجل التدقيق.');
+        notify(
+          'success',
+          bi('تم تعديل واعتماد التقرير بنجاح', 'Report amended & approved'),
+          bi(
+            'تم حفظ القيم الأصلية وتوثيق التعديل في سجل التدقيق.',
+            'Original values preserved and amendment logged in audit trail.',
+          ),
+        );
       } else if (canBranchDirectEdit) {
         await branchEditReport(
           report,
@@ -216,24 +244,38 @@ export function ReportDetail() {
             expenses,
             deposit,
             notes: notesStr,
-            reason: reasonStr.trim() || 'تعديل بيانات التقرير اليومي من قِبل الفرع',
+            reason: reasonStr.trim() || bi('تعديل بيانات التقرير اليومي من قِبل الفرع', 'Daily report updated by branch'),
           },
           profile,
         );
-        notify('success', 'تم تعديل التقرير وحفظه بنجاح', 'تم تحديث القيم المالية والاحتفاظ بالقيم الأصلية للمراجعة.');
+        notify(
+          'success',
+          bi('تم تعديل التقرير وحفظه بنجاح', 'Report updated and saved'),
+          bi(
+            'تم تحديث القيم المالية والاحتفاظ بالقيم الأصلية للمراجعة.',
+            'Financial values updated while preserving original values for audit.',
+          ),
+        );
       } else if (canBranchRequestAmend) {
         await requestReportAmendment(
           report,
           { cash, card, expenses, deposit, notes: notesStr, reason: reasonStr },
           profile,
         );
-        notify('success', 'تم إرسال طلب التعديل للإدارة', 'سيتم إشعار مدير النظام لمراجعة الطلب واعتماده.');
+        notify(
+          'success',
+          bi('تم إرسال طلب التعديل للإدارة', 'Amendment request submitted to Admin'),
+          bi(
+            'سيتم إشعار مدير النظام لمراجعة الطلب واعتماده.',
+            'The system administrator will be notified to review and approve.',
+          ),
+        );
       }
       setEditOpen(false);
       setReasonStr('');
       await loadReport();
     } catch (err) {
-      notify('error', 'فشل حفظ التعديل', parseArabicError(err));
+      notify('error', bi('فشل حفظ التعديل', 'Failed to save amendment'), parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -244,10 +286,10 @@ export function ReportDetail() {
     setBusy(true);
     try {
       await approvePendingAmendment(report, profile);
-      notify('success', 'تم اعتماد طلب التعديل وتحديث الأرقام المالية');
+      notify('success', bi('تم اعتماد طلب التعديل وتحديث الأرقام المالية', 'Amendment approved and figures updated'));
       await loadReport();
     } catch (err) {
-      notify('error', 'تعذر اعتماد التعديل', parseArabicError(err));
+      notify('error', bi('تعذر اعتماد التعديل', 'Failed to approve amendment'), parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -257,12 +299,16 @@ export function ReportDetail() {
     if (!profile || busy) return;
     setBusy(true);
     try {
-      await rejectPendingAmendment(report, rejectReason || 'تم رفض طلب التعديل بعد المراجعة', profile);
-      notify('info', 'تم رفض طلب التعديل وإشعار الفرع');
+      await rejectPendingAmendment(
+        report,
+        rejectReason || bi('تم رفض طلب التعديل بعد المراجعة', 'Amendment request rejected after review'),
+        profile,
+      );
+      notify('info', bi('تم رفض طلب التعديل وإشعار الفرع', 'Amendment rejected and branch notified'));
       setRejectReason('');
       await loadReport();
     } catch (err) {
-      notify('error', 'تعذر رفض الطلب', parseArabicError(err));
+      notify('error', bi('تعذر رفض الطلب', 'Failed to reject request'), parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -273,10 +319,10 @@ export function ReportDetail() {
     setBusy(true);
     try {
       await approveSubmittedReport(report, profile);
-      notify('success', 'تم اعتماد التقرير اليومي بنجاح');
+      notify('success', bi('تم اعتماد التقرير اليومي بنجاح', 'Daily report approved successfully'));
       await loadReport();
     } catch (err) {
-      notify('error', 'تعذر اعتماد التقرير', parseArabicError(err));
+      notify('error', bi('تعذر اعتماد التقرير', 'Failed to approve report'), parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -289,13 +335,16 @@ export function ReportDetail() {
       await deleteDailyReport(report, profile);
       notify(
         'success',
-        'تم حذف التقرير بنجاح',
-        `تم حذف تقرير ${report.branchName} بتاريخ ${report.reportDate} وتوثيق العملية في سجل التدقيق.`,
+        bi('تم حذف التقرير بنجاح', 'Report deleted successfully'),
+        bi(
+          `تم حذف تقرير ${report.branchName} بتاريخ ${report.reportDate} وتوثيق العملية في سجل التدقيق.`,
+          `Deleted report for ${report.branchName} on ${report.reportDate} and logged in audit trail.`,
+        ),
       );
       setDeleteOpen(false);
       navigate('/reports', { replace: true });
     } catch (err) {
-      notify('error', 'تعذر حذف التقرير', parseArabicError(err));
+      notify('error', bi('تعذر حذف التقرير', 'Failed to delete report'), parseArabicError(err));
     } finally {
       setBusy(false);
     }
@@ -310,17 +359,17 @@ export function ReportDetail() {
             to="/reports"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6A63] hover:text-[#111111]"
           >
-            <ArrowRight className="h-3.5 w-3.5" />
-            <span>العودة إلى التقارير اليومية</span>
+            <BackArrow className="h-3.5 w-3.5" />
+            <span>{bi('العودة إلى التقارير اليومية', 'Back to Daily Reports')}</span>
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h2 className="text-lg font-bold text-[#161513]">
-              {report.branchName} · {formatArabicDate(report.reportDate)}
+              {report.branchName} · {formatArabicDate(report.reportDate, lang)}
             </h2>
             <ReportStatusText status={report.status} />
           </div>
           <p className="mt-1 font-mono text-xs text-[#6E6A63]">
-            {report.reportId} · {formatRiyadhDateTime(report.submittedAt)}
+            {report.reportId} · {formatRiyadhDateTime(report.submittedAt, lang)}
           </p>
         </div>
 
@@ -329,7 +378,10 @@ export function ReportDetail() {
             type="button"
             onClick={() =>
               printReportsAsPdf({
-                title: `تقرير مبيعات ${report.branchName} — ${report.reportDate}`,
+                title: bi(
+                  `تقرير مبيعات ${report.branchName} — ${report.reportDate}`,
+                  `Sales Report: ${report.branchName} — ${report.reportDate}`,
+                ),
                 dateRangeLabel: report.reportDate,
                 branchLabel: report.branchName,
                 reports: [report],
@@ -339,7 +391,7 @@ export function ReportDetail() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>طباعة التقرير</span>
+            <span>{bi('طباعة التقرير', 'Print Report')}</span>
           </button>
 
           {isAdmin && report.status === 'submitted' && (
@@ -350,7 +402,7 @@ export function ReportDetail() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>اعتماد التقرير</span>
+              <span>{bi('اعتماد التقرير', 'Approve Report')}</span>
             </button>
           )}
 
@@ -365,10 +417,10 @@ export function ReportDetail() {
               <Edit3 className="h-3.5 w-3.5" />
               <span>
                 {isAdmin
-                  ? 'تعديل معتمد للتقرير'
+                  ? bi('تعديل معتمد للتقرير', 'Admin Amend Report')
                   : canBranchDirectEdit
-                    ? 'تعديل التقرير'
-                    : 'طلب تعديل التقرير'}
+                    ? bi('تعديل التقرير', 'Edit Report')
+                    : bi('طلب تعديل التقرير', 'Request Amendment')}
               </span>
             </button>
           )}
@@ -381,7 +433,7 @@ export function ReportDetail() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C]/35 bg-white px-3.5 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/5 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>حذف التقرير</span>
+              <span>{bi('حذف التقرير', 'Delete Report')}</span>
             </button>
           )}
         </div>
@@ -393,37 +445,63 @@ export function ReportDetail() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
             <div className="flex-1">
-              <h3 className="text-sm font-bold text-[#161513]">طلب تعديل بانتظار اعتماد مدير النظام</h3>
+              <h3 className="text-sm font-bold text-[#161513]">
+                {bi('طلب تعديل بانتظار اعتماد مدير النظام', 'Amendment Request Pending Admin Approval')}
+              </h3>
               <p className="mt-1 text-xs text-[#6E6A63]">
-                مقدم الطلب: <strong>{report.pendingAmendment.requestedByName || 'مدير الفرع'}</strong> · السبب:{' '}
+                {bi('مقدم الطلب:', 'Requested by:')}{' '}
+                <strong>{report.pendingAmendment.requestedByName || bi('حساب الفرع', 'Branch Account')}</strong> ·{' '}
+                {bi('السبب:', 'Reason:')}{' '}
                 <strong className="text-[#161513]">{report.pendingAmendment.reason || report.amendmentReason}</strong>
               </p>
 
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead>
                     <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
-                      <th className="py-2 font-semibold">البند المالي</th>
-                      <th className="py-2 font-semibold">القيمة الحالية</th>
-                      <th className="py-2 font-semibold">القيمة المطلوبة بعد التعديل</th>
+                      <th className="py-2 text-start font-semibold">{bi('البند المالي', 'Line Item')}</th>
+                      <th className="py-2 text-start font-semibold">{bi('القيمة الحالية', 'Current Value')}</th>
+                      <th className="py-2 text-start font-semibold">
+                        {bi('القيمة المطلوبة بعد التعديل', 'Requested Value')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E3DC]">
                     {[
-                      { label: 'الكاش', cur: report.cashHalalas, req: report.pendingAmendment.cashHalalas },
-                      { label: 'الشبكة', cur: report.cardHalalas, req: report.pendingAmendment.cardHalalas },
-                      { label: 'إجمالي المبيعات', cur: report.totalSalesHalalas, req: report.pendingAmendment.totalSalesHalalas },
-                      { label: 'المصروفات', cur: report.expensesHalalas, req: report.pendingAmendment.expensesHalalas },
-                      { label: 'صافي المبيعات', cur: report.netSalesHalalas, req: report.pendingAmendment.netSalesHalalas },
-                      { label: 'كاش اليوم السابق (مرحّل)', cur: currentDepositCalc.previousCashBalanceHalalas, req: currentDepositCalc.previousCashBalanceHalalas },
+                      { label: bi('الكاش', 'Cash'), cur: report.cashHalalas, req: report.pendingAmendment.cashHalalas },
+                      { label: bi('الشبكة', 'Card'), cur: report.cardHalalas, req: report.pendingAmendment.cardHalalas },
                       {
-                        label: 'الإيداع المطلوب (السابق + الكاش − المصروف)',
+                        label: bi('إجمالي المبيعات', 'Total Sales'),
+                        cur: report.totalSalesHalalas,
+                        req: report.pendingAmendment.totalSalesHalalas,
+                      },
+                      {
+                        label: bi('المصروفات', 'Expenses'),
+                        cur: report.expensesHalalas,
+                        req: report.pendingAmendment.expensesHalalas,
+                      },
+                      {
+                        label: bi('صافي المبيعات', 'Net Sales'),
+                        cur: report.netSalesHalalas,
+                        req: report.pendingAmendment.netSalesHalalas,
+                      },
+                      {
+                        label: bi('كاش اليوم السابق (مرحّل)', 'Previous Day Cash (Carryover)'),
+                        cur: currentDepositCalc.previousCashBalanceHalalas,
+                        req: currentDepositCalc.previousCashBalanceHalalas,
+                      },
+                      {
+                        label: bi('الإيداع المطلوب (السابق + الكاش − المصروف)', 'Expected Deposit (Prev + Cash − Exp)'),
                         cur: currentDepositCalc.requiredDepositHalalas,
                         req: pendingDepositCalc?.requiredDepositHalalas ?? currentDepositCalc.requiredDepositHalalas,
                       },
-                      { label: 'الإيداع الفعلي', cur: report.depositHalalas, req: report.pendingAmendment.depositHalalas },
                       {
-                        label: 'الرصيد المرحّل لليوم التالي',
+                        label: bi('الإيداع الفعلي', 'Actual Deposit'),
+                        cur: report.depositHalalas,
+                        req: report.pendingAmendment.depositHalalas,
+                      },
+                      {
+                        label: bi('الرصيد المرحّل لليوم التالي', 'Carryover to Next Day'),
                         cur: currentDepositCalc.carriedOverBalanceHalalas,
                         req: pendingDepositCalc?.carriedOverBalanceHalalas ?? currentDepositCalc.carriedOverBalanceHalalas,
                       },
@@ -431,7 +509,7 @@ export function ReportDetail() {
                       <tr key={row.label}>
                         <td className="py-2.5 font-medium text-[#161513]">{row.label}</td>
                         <td className="py-2.5 font-mono text-[#6E6A63] tabular-nums" dir="ltr">
-                          {formatSARFromHalalas(row.cur)}
+                          {formatSARFromHalalas(row.cur, true, lang)}
                         </td>
                         <td
                           className={`py-2.5 font-mono font-semibold tabular-nums ${
@@ -439,7 +517,7 @@ export function ReportDetail() {
                           }`}
                           dir="ltr"
                         >
-                          {formatSARFromHalalas(row.req)}
+                          {formatSARFromHalalas(row.req, true, lang)}
                         </td>
                       </tr>
                     ))}
@@ -453,7 +531,7 @@ export function ReportDetail() {
                     type="text"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="سبب الرفض (في حال عدم الموافقة)..."
+                    placeholder={bi('سبب الرفض (في حال عدم الموافقة)...', 'Rejection reason (if declining)...')}
                     className="flex-1 rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
                   />
                   <div className="flex items-center gap-2">
@@ -464,7 +542,7 @@ export function ReportDetail() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C]/40 bg-white px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/5 disabled:opacity-50"
                     >
                       <XCircle className="h-4 w-4" />
-                      <span>رفض الطلب</span>
+                      <span>{bi('رفض الطلب', 'Reject Request')}</span>
                     </button>
                     <button
                       type="button"
@@ -473,7 +551,7 @@ export function ReportDetail() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#157347] disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      <span>اعتماد وتطبيق التعديل</span>
+                      <span>{bi('اعتماد وتطبيق التعديل', 'Approve & Apply')}</span>
                     </button>
                   </div>
                 </div>
@@ -489,22 +567,25 @@ export function ReportDetail() {
           <div>
             <h3 className="text-sm font-bold text-[#111111]">
               {isAdmin
-                ? 'نموذج التعديل الإداري المعتمد'
+                ? bi('نموذج التعديل الإداري المعتمد', 'Official Admin Amendment Form')
                 : canBranchDirectEdit
-                  ? 'تعديل بيانات التقرير اليومي'
-                  : 'رفع طلب تعديل تقرير معتمد إلى الإدارة'}
+                  ? bi('تعديل بيانات التقرير اليومي', 'Edit Daily Report Figures')
+                  : bi('رفع طلب تعديل تقرير معتمد إلى الإدارة', 'Submit Amendment Request for Approved Report')}
             </h3>
             <p className="mt-0.5 text-xs text-[#6E6A63]">
-              يتم الاحتفاظ بالقيم الأصلية للتقرير بشكل دائم وتوثيق كافة التعديلات في سجل التدقيق.
+              {bi(
+                'يتم الاحتفاظ بالقيم الأصلية للتقرير بشكل دائم وتوثيق كافة التعديلات في سجل التدقيق.',
+                'Original values are permanently preserved and all amendments are logged in the audit trail.',
+              )}
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'الكاش (ر.س)', value: cashStr, set: setCashStr, isDeposit: false, optional: false },
-              { label: 'الشبكة (ر.س)', value: cardStr, set: setCardStr, isDeposit: false, optional: false },
-              { label: 'المصروفات (ر.س)', value: expStr, set: setExpStr, isDeposit: false, optional: true },
-              { label: 'مبلغ الإيداع (أي مبلغ)', value: depStr, set: setDepStr, isDeposit: true, optional: true },
+              { label: bi(`الكاش (${currencyUnit})`, `Cash (${currencyUnit})`), value: cashStr, set: setCashStr, isDeposit: false, optional: false },
+              { label: bi(`الشبكة (${currencyUnit})`, `Card (${currencyUnit})`), value: cardStr, set: setCardStr, isDeposit: false, optional: false },
+              { label: bi(`المصروفات (${currencyUnit})`, `Expenses (${currencyUnit})`), value: expStr, set: setExpStr, isDeposit: false, optional: true },
+              { label: bi('مبلغ الإيداع (أي مبلغ)', 'Deposit (Any Amount)'), value: depStr, set: setDepStr, isDeposit: true, optional: true },
             ].map((f) => (
               <div key={f.label}>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -515,7 +596,7 @@ export function ReportDetail() {
                       onClick={() => setDepStr((previewDepositCalc.requiredDepositHalalas / 100).toFixed(2))}
                       className="text-[11px] font-semibold text-[#8F7748] hover:underline"
                     >
-                      تعبئة سريعة
+                      {bi('تعبئة سريعة', 'Quick Fill')}
                     </button>
                   )}
                 </div>
@@ -527,7 +608,7 @@ export function ReportDetail() {
                   required={!f.optional}
                   value={f.value}
                   onChange={(e) => f.set(e.target.value)}
-                  placeholder={f.isDeposit ? 'أي مبلغ أو 0' : '0.00'}
+                  placeholder={f.isDeposit ? bi('أي مبلغ أو 0', 'Any amount or 0') : '0.00'}
                   className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-left font-mono text-sm text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
               </div>
@@ -536,25 +617,25 @@ export function ReportDetail() {
 
           <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#F6F5F2] p-4 text-xs sm:grid-cols-4">
             <div>
-              <span className="text-[#6E6A63]">إجمالي المبيعات الجديد:</span>
+              <span className="text-[#6E6A63]">{bi('إجمالي المبيعات الجديد:', 'New Total Sales:')}</span>
               <p className="mt-1 font-mono text-sm font-bold text-[#111111]" dir="ltr">
-                {formatSARFromHalalas(previewCalc.totalSalesHalalas)}
+                {formatSARFromHalalas(previewCalc.totalSalesHalalas, true, lang)}
               </p>
             </div>
             <div>
-              <span className="text-[#6E6A63]">صافي المبيعات الجديد:</span>
+              <span className="text-[#6E6A63]">{bi('صافي المبيعات الجديد:', 'New Net Sales:')}</span>
               <p className="mt-1 font-mono text-sm font-bold text-[#15803D]" dir="ltr">
-                {formatSARFromHalalas(previewCalc.netSalesHalalas)}
+                {formatSARFromHalalas(previewCalc.netSalesHalalas, true, lang)}
               </p>
             </div>
             <div>
-              <span className="text-[#6E6A63]">الإيداع المطلوب:</span>
+              <span className="text-[#6E6A63]">{bi('الإيداع المطلوب:', 'Expected Deposit:')}</span>
               <p className="mt-1 font-mono text-sm font-bold text-[#161513]" dir="ltr">
-                {formatSARFromHalalas(previewDepositCalc.requiredDepositHalalas)}
+                {formatSARFromHalalas(previewDepositCalc.requiredDepositHalalas, true, lang)}
               </p>
             </div>
             <div>
-              <span className="text-[#6E6A63]">الرصيد المرحّل للتالي:</span>
+              <span className="text-[#6E6A63]">{bi('الرصيد المرحّل للتالي:', 'Next Carryover:')}</span>
               <p
                 className={`mt-1 font-mono text-sm font-bold ${
                   previewDepositCalc.carriedOverBalanceHalalas === 0
@@ -565,7 +646,7 @@ export function ReportDetail() {
                 }`}
                 dir="ltr"
               >
-                {formatSARFromHalalas(previewDepositCalc.carriedOverBalanceHalalas)}
+                {formatSARFromHalalas(previewDepositCalc.carriedOverBalanceHalalas, true, lang)}
               </p>
             </div>
           </div>
@@ -573,7 +654,9 @@ export function ReportDetail() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
-                {canBranchDirectEdit ? 'سبب التعديل (اختياري)' : 'سبب التعديل (إلزامي)'}
+                {canBranchDirectEdit
+                  ? bi('سبب التعديل (اختياري)', 'Amendment Reason (Optional)')
+                  : bi('سبب التعديل (إلزامي)', 'Amendment Reason (Required)')}
               </label>
               <input
                 type="text"
@@ -581,12 +664,17 @@ export function ReportDetail() {
                 maxLength={500}
                 value={reasonStr}
                 onChange={(e) => setReasonStr(e.target.value)}
-                placeholder="مثال: تصحيح مبلغ الشبكة أو الإيداع البنكي..."
+                placeholder={bi(
+                  'مثال: تصحيح مبلغ الشبكة أو الإيداع البنكي...',
+                  'Example: Correcting POS card amount or bank deposit...',
+                )}
                 className="w-full rounded-lg border border-[#E6E3DC] px-3 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">ملاحظات التقرير</label>
+              <label className="mb-1.5 block text-xs font-semibold text-[#161513]">
+                {bi('ملاحظات التقرير', 'Report Notes')}
+              </label>
               <input
                 type="text"
                 maxLength={1000}
@@ -603,7 +691,7 @@ export function ReportDetail() {
               onClick={() => setEditOpen(false)}
               className="rounded-lg border border-[#E6E3DC] px-4 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2]"
             >
-              إلغاء
+              {bi('إلغاء', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -613,12 +701,12 @@ export function ReportDetail() {
               }`}
             >
               {busy
-                ? 'جاري الحفظ...'
+                ? bi('جاري الحفظ...', 'Saving...')
                 : isAdmin
-                  ? 'حفظ واعتماد التعديل'
+                  ? bi('حفظ واعتماد التعديل', 'Save & Approve Amendment')
                   : canBranchDirectEdit
-                    ? 'حفظ التعديل'
-                    : 'إرسال طلب التعديل'}
+                    ? bi('حفظ التعديل', 'Save Changes')
+                    : bi('إرسال طلب التعديل', 'Submit Amendment Request')}
             </button>
           </div>
         </form>
@@ -628,33 +716,55 @@ export function ReportDetail() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-6 lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
-            <h3 className="text-sm font-bold text-[#161513]">التفاصيل المالية الحالية</h3>
-            <span className="font-mono text-xs text-[#6E6A63]">الإصدار v{report.amendmentVersion + 1}</span>
+            <h3 className="text-sm font-bold text-[#161513]">
+              {bi('التفاصيل المالية الحالية', 'Current Financial Breakdown')}
+            </h3>
+            <span className="font-mono text-xs text-[#6E6A63]">
+              {bi(`الإصدار v${report.amendmentVersion + 1}`, `Version v${report.amendmentVersion + 1}`)}
+            </span>
           </div>
 
           <div className="mt-4 divide-y divide-[#E6E3DC]">
             {[
-              { label: 'مبيعات الكاش', val: report.cashHalalas, orig: report.originalValues.cashHalalas },
-              { label: 'مبيعات الشبكة', val: report.cardHalalas, orig: report.originalValues.cardHalalas },
-              { label: 'إجمالي المبيعات (كاش + شبكة)', val: report.totalSalesHalalas, orig: report.originalValues.totalSalesHalalas, bold: true },
-              { label: 'المصروفات', val: report.expensesHalalas, orig: report.originalValues.expensesHalalas },
-              { label: 'صافي المبيعات (إجمالي − مصروفات)', val: report.netSalesHalalas, orig: report.originalValues.netSalesHalalas, bold: true, green: true },
+              { label: bi('مبيعات الكاش', 'Cash Sales'), val: report.cashHalalas, orig: report.originalValues.cashHalalas },
+              { label: bi('مبيعات الشبكة', 'Card Sales'), val: report.cardHalalas, orig: report.originalValues.cardHalalas },
+              {
+                label: bi('إجمالي المبيعات (كاش + شبكة)', 'Total Sales (Cash + Card)'),
+                val: report.totalSalesHalalas,
+                orig: report.originalValues.totalSalesHalalas,
+                bold: true,
+              },
+              { label: bi('المصروفات', 'Expenses'), val: report.expensesHalalas, orig: report.originalValues.expensesHalalas },
+              {
+                label: bi('صافي المبيعات (إجمالي − مصروفات)', 'Net Sales (Total − Expenses)'),
+                val: report.netSalesHalalas,
+                orig: report.originalValues.netSalesHalalas,
+                bold: true,
+                green: true,
+              },
               {
                 label: carryoverInfo.previousReportDate
-                  ? `كاش اليوم السابق (مرحّل من ${carryoverInfo.previousReportDate})`
-                  : 'كاش اليوم السابق (مرحّل)',
+                  ? bi(
+                      `كاش اليوم السابق (مرحّل من ${carryoverInfo.previousReportDate})`,
+                      `Previous Day Cash (Carried from ${carryoverInfo.previousReportDate})`,
+                    )
+                  : bi('كاش اليوم السابق (مرحّل)', 'Previous Day Cash (Carryover)'),
                 val: currentDepositCalc.previousCashBalanceHalalas,
                 orig: currentDepositCalc.previousCashBalanceHalalas,
               },
               {
-                label: 'الإيداع المطلوب (السابق + الكاش − المصروفات)',
+                label: bi('الإيداع المطلوب (السابق + الكاش − المصروفات)', 'Expected Deposit (Prev + Cash − Expenses)'),
                 val: currentDepositCalc.requiredDepositHalalas,
                 orig: currentDepositCalc.requiredDepositHalalas,
                 bold: true,
               },
-              { label: 'الإيداع البنكي الفعلي', val: report.depositHalalas, orig: report.originalValues.depositHalalas },
               {
-                label: 'الرصيد المرحّل لليوم التالي (المطلوب − الإيداع)',
+                label: bi('الإيداع البنكي الفعلي', 'Actual Bank Deposit'),
+                val: report.depositHalalas,
+                orig: report.originalValues.depositHalalas,
+              },
+              {
+                label: bi('الرصيد المرحّل لليوم التالي (المطلوب − الإيداع)', 'Carryover to Next Day (Expected − Deposit)'),
                 val: currentDepositCalc.carriedOverBalanceHalalas,
                 orig: currentDepositCalc.carriedOverBalanceHalalas,
                 bold: true,
@@ -665,7 +775,7 @@ export function ReportDetail() {
             ].map((row) => (
               <div key={row.label} className="flex items-center justify-between py-3 text-sm">
                 <span className={row.bold ? 'font-bold text-[#161513]' : 'text-[#6E6A63]'}>{row.label}</span>
-                <div className="text-left">
+                <div className="text-end">
                   <span
                     dir="ltr"
                     className={`font-mono tabular-nums ${
@@ -680,11 +790,11 @@ export function ReportDetail() {
                               : 'text-[#161513]'
                     }`}
                   >
-                    {formatSARFromHalalas(row.val)}
+                    {formatSARFromHalalas(row.val, true, lang)}
                   </span>
                   {report.amendmentVersion > 0 && row.orig !== row.val && (
-                    <span className="mr-2 block font-mono text-[11px] text-[#6E6A63] line-through" dir="ltr">
-                      الأصل: {formatSARFromHalalas(row.orig)}
+                    <span className="ms-2 block font-mono text-[11px] text-[#6E6A63] line-through" dir="ltr">
+                      {bi('الأصل:', 'Original:')} {formatSARFromHalalas(row.orig, true, lang)}
                     </span>
                   )}
                 </div>
@@ -694,14 +804,16 @@ export function ReportDetail() {
 
           {report.notes && (
             <div className="mt-5 rounded-lg bg-[#F6F5F2] p-4">
-              <p className="text-xs font-semibold text-[#161513]">ملاحظات التقرير</p>
+              <p className="text-xs font-semibold text-[#161513]">{bi('ملاحظات التقرير', 'Report Notes')}</p>
               <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">{report.notes}</p>
             </div>
           )}
 
           {report.amendmentReason && (
             <div className="mt-3 rounded-lg border border-[#C6B697]/35 bg-[#C6B697]/8 p-4">
-              <p className="text-xs font-semibold text-[#161513]">آخر سبب تعديل مسجّل</p>
+              <p className="text-xs font-semibold text-[#161513]">
+                {bi('آخر سبب تعديل مسجّل', 'Latest Recorded Amendment Reason')}
+              </p>
               <p className="mt-1 text-xs leading-relaxed text-[#6E6A63]">{report.amendmentReason}</p>
             </div>
           )}
@@ -711,21 +823,21 @@ export function ReportDetail() {
         <div className="space-y-6 lg:col-span-5">
           <div className="rounded-xl border border-[#E6E3DC] bg-white p-6">
             <h3 className="border-b border-[#E6E3DC] pb-3 text-sm font-bold text-[#161513]">
-              القيم الأصلية عند أول إرسال (غير قابلة للحذف)
+              {bi('القيم الأصلية عند أول إرسال (غير قابلة للحذف)', 'Original Submitted Values (Immutable)')}
             </h3>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
               {[
-                { label: 'الكاش الأصلي', val: report.originalValues.cashHalalas },
-                { label: 'الشبكة الأصلية', val: report.originalValues.cardHalalas },
-                { label: 'المصروفات الأصلية', val: report.originalValues.expensesHalalas },
-                { label: 'الإيداع الأصلي', val: report.originalValues.depositHalalas },
-                { label: 'إجمالي المبيعات الأصلي', val: report.originalValues.totalSalesHalalas },
-                { label: 'صافي المبيعات الأصلي', val: report.originalValues.netSalesHalalas },
+                { label: bi('الكاش الأصلي', 'Original Cash'), val: report.originalValues.cashHalalas },
+                { label: bi('الشبكة الأصلية', 'Original Card'), val: report.originalValues.cardHalalas },
+                { label: bi('المصروفات الأصلية', 'Original Expenses'), val: report.originalValues.expensesHalalas },
+                { label: bi('الإيداع الأصلي', 'Original Deposit'), val: report.originalValues.depositHalalas },
+                { label: bi('إجمالي المبيعات الأصلي', 'Original Total Sales'), val: report.originalValues.totalSalesHalalas },
+                { label: bi('صافي المبيعات الأصلي', 'Original Net Sales'), val: report.originalValues.netSalesHalalas },
               ].map((item) => (
                 <div key={item.label} className="rounded-lg bg-[#F6F5F2] p-3">
                   <dt className="text-[#6E6A63]">{item.label}</dt>
                   <dd className="mt-1 font-mono font-semibold text-[#161513] tabular-nums" dir="ltr">
-                    {formatSARFromHalalas(item.val)}
+                    {formatSARFromHalalas(item.val, true, lang)}
                   </dd>
                 </div>
               ))}
@@ -736,24 +848,34 @@ export function ReportDetail() {
             <div className="rounded-xl border border-[#E6E3DC] bg-white p-6">
               <div className="flex items-center gap-2 border-b border-[#E6E3DC] pb-3">
                 <History className="h-4 w-4 text-[#111111]" />
-                <h3 className="text-sm font-bold text-[#161513]">سجل التعديلات لهذا التقرير</h3>
+                <h3 className="text-sm font-bold text-[#161513]">
+                  {bi('سجل التعديلات لهذا التقرير', 'Report Audit History')}
+                </h3>
               </div>
               {history.length === 0 ? (
-                <p className="mt-4 text-xs text-[#6E6A63]">لا توجد أحداث تدقيق مسجلة بعد.</p>
+                <p className="mt-4 text-xs text-[#6E6A63]">
+                  {bi('لا توجد أحداث تدقيق مسجلة بعد.', 'No audit events recorded yet.')}
+                </p>
               ) : (
                 <div className="mt-4 space-y-3">
                   {history.map((log) => (
                     <div key={log.auditId} className="rounded-lg border border-[#E6E3DC] p-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#111111]">
-                          {AUDIT_ACTION_LABELS[log.action] || log.action}
+                          {getAuditActionLabel(log.action, lang)}
                         </span>
                         <span className="font-mono text-[10px] text-[#6E6A63]">
-                          {formatRiyadhDateTime(log.timestamp)}
+                          {formatRiyadhDateTime(log.timestamp, lang)}
                         </span>
                       </div>
-                      <p className="mt-1 text-[#6E6A63]">بواسطة: {log.actorName}</p>
-                      {log.reason && <p className="mt-1 text-[#161513]">السبب: {log.reason}</p>}
+                      <p className="mt-1 text-[#6E6A63]">
+                        {bi('بواسطة:', 'By:')} {log.actorName}
+                      </p>
+                      {log.reason && (
+                        <p className="mt-1 text-[#161513]">
+                          {bi('السبب:', 'Reason:')} {log.reason}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -766,9 +888,12 @@ export function ReportDetail() {
       <ConfirmDialog
         open={deleteOpen}
         variant="danger"
-        title="تأكيد حذف التقرير اليومي"
-        description={`هل أنت متأكد من حذف تقرير فرع "${report.branchName}" بتاريخ ${report.reportDate} بإجمالي مبيعات ${formatSARFromHalalas(report.totalSalesHalalas)}؟ لا يمكن التراجع عن هذا الإجراء بعد الحذف، وسيتم توثيقه في سجل التدقيق.`}
-        confirmLabel="حذف التقرير نهائياً"
+        title={bi('تأكيد حذف التقرير اليومي', 'Confirm Daily Report Deletion')}
+        description={bi(
+          `هل أنت متأكد من حذف تقرير فرع "${report.branchName}" بتاريخ ${report.reportDate} بإجمالي مبيعات ${formatSARFromHalalas(report.totalSalesHalalas, true, lang)}؟ لا يمكن التراجع عن هذا الإجراء بعد الحذف، وسيتم توثيقه في سجل التدقيق.`,
+          `Are you sure you want to delete the report for "${report.branchName}" on ${report.reportDate} with total sales ${formatSARFromHalalas(report.totalSalesHalalas, true, lang)}? This cannot be undone and will be logged in the audit trail.`,
+        )}
+        confirmLabel={bi('حذف التقرير نهائياً', 'Permanently Delete Report')}
         loading={busy}
         onConfirm={handleConfirmDelete}
         onCancel={() => {

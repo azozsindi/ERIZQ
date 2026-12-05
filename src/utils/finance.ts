@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
+import { AppLanguage, getCurrentLanguage } from '../contexts/LanguageContext';
 import { AuditAction, CalculatedFinancials, DailyReport, ReportStatus, UserRole } from '../types/erizq';
 
 export const RIYADH_TIMEZONE = 'Asia/Riyadh';
@@ -34,11 +35,11 @@ export function getIsoWeekday(isoDate: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
 }
 
-export function formatArabicDate(isoDate: string): string {
+export function formatArabicDate(isoDate: string, lang: AppLanguage = getCurrentLanguage()): string {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '—';
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  return new Intl.DateTimeFormat('ar-SA', {
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ar-SA', {
     timeZone: RIYADH_TIMEZONE,
     year: 'numeric',
     month: 'long',
@@ -46,7 +47,10 @@ export function formatArabicDate(isoDate: string): string {
   }).format(dt);
 }
 
-export function formatRiyadhDateTime(ts?: Timestamp | Date | string | null): string {
+export function formatRiyadhDateTime(
+  ts?: Timestamp | Date | string | null,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
   if (!ts) return '—';
   let dateObj: Date;
   if (ts instanceof Timestamp) {
@@ -57,7 +61,7 @@ export function formatRiyadhDateTime(ts?: Timestamp | Date | string | null): str
     dateObj = new Date(ts);
   }
   if (Number.isNaN(dateObj.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-SA', {
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ar-SA', {
     timeZone: RIYADH_TIMEZONE,
     year: 'numeric',
     month: '2-digit',
@@ -67,7 +71,10 @@ export function formatRiyadhDateTime(ts?: Timestamp | Date | string | null): str
   }).format(dateObj);
 }
 
-export function formatRiyadhTimeOnly(ts?: Timestamp | Date | string | null): string {
+export function formatRiyadhTimeOnly(
+  ts?: Timestamp | Date | string | null,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
   if (!ts) return '—';
   let dateObj: Date;
   if (ts instanceof Timestamp) {
@@ -78,7 +85,7 @@ export function formatRiyadhTimeOnly(ts?: Timestamp | Date | string | null): str
     dateObj = new Date(ts);
   }
   if (Number.isNaN(dateObj.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-SA', {
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ar-SA', {
     timeZone: RIYADH_TIMEZONE,
     hour: '2-digit',
     minute: '2-digit',
@@ -272,17 +279,29 @@ export function getLatestBranchCarryoverMap(
   return result;
 }
 
-export function formatSAR(amountInRiyals: number, showCurrency = true): string {
+export function getCurrencyUnit(lang: AppLanguage = getCurrentLanguage()): string {
+  return lang === 'en' ? 'SAR' : 'ر.س';
+}
+
+export function formatSAR(
+  amountInRiyals: number,
+  showCurrency = true,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
   const safe = Number.isFinite(amountInRiyals) ? amountInRiyals : 0;
   const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(safe);
-  return showCurrency ? `${formatted} ر.س` : formatted;
+  return showCurrency ? `${formatted} ${getCurrencyUnit(lang)}` : formatted;
 }
 
-export function formatSARFromHalalas(halalas: number, showCurrency = true): string {
-  return formatSAR((halalas || 0) / 100, showCurrency);
+export function formatSARFromHalalas(
+  halalas: number,
+  showCurrency = true,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
+  return formatSAR((halalas || 0) / 100, showCurrency, lang);
 }
 
 export function toEmailKey(email: string): string {
@@ -310,12 +329,36 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   employee: 'الفرع',
 };
 
+export const ROLE_LABELS_EN: Record<UserRole, string> = {
+  admin: 'Admin',
+  branch: 'Branch',
+  employee: 'Branch',
+};
+
+export function getRoleLabel(role: UserRole, lang: AppLanguage = getCurrentLanguage()): string {
+  return lang === 'en' ? ROLE_LABELS_EN[role] : ROLE_LABELS[role];
+}
+
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
   submitted: 'تم الإرسال',
   approved: 'معتمد',
   pending_approval: 'بانتظار الاعتماد',
   needs_amendment: 'يحتاج إلى تعديل',
 };
+
+export const REPORT_STATUS_LABELS_EN: Record<ReportStatus, string> = {
+  submitted: 'Submitted',
+  approved: 'Approved',
+  pending_approval: 'Pending Approval',
+  needs_amendment: 'Needs Amendment',
+};
+
+export function getReportStatusLabel(
+  status: ReportStatus,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
+  return lang === 'en' ? REPORT_STATUS_LABELS_EN[status] : REPORT_STATUS_LABELS[status];
+}
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   report_created: 'إنشاء تقرير يومي',
@@ -336,6 +379,34 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   settings_updated: 'تحديث إعدادات النظام',
 };
 
+export const AUDIT_ACTION_LABELS_EN: Record<AuditAction, string> = {
+  report_created: 'Daily Report Created',
+  report_amended: 'Daily Report Amended',
+  report_deleted: 'Daily Report Deleted',
+  amendment_requested: 'Amendment Requested',
+  amendment_approved: 'Amendment Approved',
+  amendment_rejected: 'Amendment Rejected',
+  branch_created: 'Branch Created',
+  branch_updated: 'Branch Updated',
+  branch_deleted: 'Branch Deleted',
+  branch_status_changed: 'Branch Status Changed',
+  employee_created: 'Branch Account Created',
+  employee_updated: 'Branch Login Updated',
+  employee_deleted: 'Branch Login Deleted',
+  employee_status_changed: 'Branch Account Status Changed',
+  role_changed: 'Account Role Changed',
+  settings_updated: 'System Settings Updated',
+};
+
+export function getAuditActionLabel(
+  action: AuditAction,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
+  return lang === 'en'
+    ? AUDIT_ACTION_LABELS_EN[action] || action
+    : AUDIT_ACTION_LABELS[action] || action;
+}
+
 export const ARABIC_WEEKDAYS: { day: number; label: string; short: string }[] = [
   { day: 0, label: 'الأحد', short: 'أحد' },
   { day: 1, label: 'الاثنين', short: 'اثنين' },
@@ -345,6 +416,20 @@ export const ARABIC_WEEKDAYS: { day: number; label: string; short: string }[] = 
   { day: 5, label: 'الجمعة', short: 'جمعة' },
   { day: 6, label: 'السبت', short: 'سبت' },
 ];
+
+export const ENGLISH_WEEKDAYS: { day: number; label: string; short: string }[] = [
+  { day: 0, label: 'Sunday', short: 'Sun' },
+  { day: 1, label: 'Monday', short: 'Mon' },
+  { day: 2, label: 'Tuesday', short: 'Tue' },
+  { day: 3, label: 'Wednesday', short: 'Wed' },
+  { day: 4, label: 'Thursday', short: 'Thu' },
+  { day: 5, label: 'Friday', short: 'Fri' },
+  { day: 6, label: 'Saturday', short: 'Sat' },
+];
+
+export function getWeekdays(lang: AppLanguage = getCurrentLanguage()) {
+  return lang === 'en' ? ENGLISH_WEEKDAYS : ARABIC_WEEKDAYS;
+}
 
 export const ARABIC_MONTHS: { value: string; label: string }[] = [
   { value: '01', label: 'يناير' },
@@ -360,3 +445,22 @@ export const ARABIC_MONTHS: { value: string; label: string }[] = [
   { value: '11', label: 'نوفمبر' },
   { value: '12', label: 'ديسمبر' },
 ];
+
+export const ENGLISH_MONTHS: { value: string; label: string }[] = [
+  { value: '01', label: 'January' },
+  { value: '02', label: 'February' },
+  { value: '03', label: 'March' },
+  { value: '04', label: 'April' },
+  { value: '05', label: 'May' },
+  { value: '06', label: 'June' },
+  { value: '07', label: 'July' },
+  { value: '08', label: 'August' },
+  { value: '09', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' },
+];
+
+export function getMonths(lang: AppLanguage = getCurrentLanguage()) {
+  return lang === 'en' ? ENGLISH_MONTHS : ARABIC_MONTHS;
+}

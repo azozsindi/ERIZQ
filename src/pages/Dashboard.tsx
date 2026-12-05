@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpLeft,
+  ArrowUpRight,
   BellRing,
   Building2,
   Calendar,
@@ -26,6 +27,7 @@ import {
 } from 'recharts';
 import { ReportStatusText } from '../components/common/StatusLabel';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useToast } from '../contexts/ToastContext';
 import { BranchHome } from './BranchHome';
 import { fetchBranchesForUser } from '../services/branchService';
@@ -49,6 +51,7 @@ import {
   formatArabicDate,
   formatRiyadhTimeOnly,
   formatSARFromHalalas,
+  getCurrencyUnit,
   getIsoWeekday,
   getLatestBranchCarryoverMap,
   getRiyadhMonthIso,
@@ -69,6 +72,7 @@ export function Dashboard() {
 
 function AdminDashboard() {
   const { profile } = useAuth();
+  const { lang, isAr, bi } = useLanguage();
   const { notify } = useToast();
 
   const todayIso = getRiyadhTodayIso();
@@ -92,6 +96,9 @@ function AdminDashboard() {
   );
   const [sendingMissingAlert, setSendingMissingAlert] = useState(false);
 
+  const currencyUnit = getCurrencyUnit(lang);
+  const ActionArrow = isAr ? ArrowUpLeft : ArrowUpRight;
+
   useEffect(() => {
     const unsub = subscribeFeatureSettings((next) => setFeatureSettings(next));
     if (profile?.role === 'admin') {
@@ -111,22 +118,39 @@ function AdminDashboard() {
         overrideDate: checkDate,
       });
       if (res.missingBranches.length === 0) {
-        notify('success', 'جميع الفروع النشطة أرسلت تقاريرها', `تاريخ ${formatArabicDate(checkDate)}`);
+        notify(
+          'success',
+          bi('جميع الفروع النشطة أرسلت تقاريرها', 'All active branches have submitted their reports'),
+          bi(`تاريخ ${formatArabicDate(checkDate, lang)}`, `Date: ${formatArabicDate(checkDate, lang)}`),
+        );
       } else if (res.createdCount > 0) {
         notify(
           'warning',
-          `تم إرسال ${res.createdCount} تنبيه للأدمن`,
-          `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+          bi(`تم إرسال ${res.createdCount} تنبيه للأدمن`, `Sent ${res.createdCount} alert(s) to Admin`),
+          bi(
+            `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+            `Missing branches: ${res.missingBranches.map((b) => b.branchName).join(', ')}`,
+          ),
         );
       } else {
         notify(
           'info',
-          `تم تسجيل تنبيهات المتأخرين مسبقاً (${res.missingBranches.length} فرع)`,
-          `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+          bi(
+            `تم تسجيل تنبيهات المتأخرين مسبقاً (${res.missingBranches.length} فرع)`,
+            `Missing alerts already logged (${res.missingBranches.length} branches)`,
+          ),
+          bi(
+            `الفروع المتأخرة: ${res.missingBranches.map((b) => b.branchName).join('، ')}`,
+            `Missing branches: ${res.missingBranches.map((b) => b.branchName).join(', ')}`,
+          ),
         );
       }
     } catch (err) {
-      notify('error', 'تعذر إرسال تنبيه الفروع المتأخرة', parseArabicError(err));
+      notify(
+        'error',
+        bi('تعذر إرسال تنبيه الفروع المتأخرة', 'Failed to send missing branch alert'),
+        parseArabicError(err),
+      );
     } finally {
       setSendingMissingAlert(false);
     }
@@ -145,7 +169,7 @@ function AdminDashboard() {
       setReports(repList);
       setMonthTargets(targetsMap);
     } catch (err) {
-      notify('error', 'تعذر تحميل بيانات لوحة التحكم', parseArabicError(err));
+      notify('error', bi('تعذر تحميل بيانات لوحة التحكم', 'Failed to load dashboard data'), parseArabicError(err));
     } finally {
       setLoading(false);
     }
@@ -323,22 +347,22 @@ function AdminDashboard() {
 
   const selectedBranchLabel =
     selectedBranchId === 'all'
-      ? 'جميع الفروع'
-      : branches.find((b) => b.branchId === selectedBranchId)?.branchName || 'فرع محدد';
+      ? bi('جميع الفروع', 'All Branches')
+      : branches.find((b) => b.branchId === selectedBranchId)?.branchName || bi('فرع محدد', 'Selected Branch');
 
   const handleExportExcel = async () => {
     setExporting(true);
     try {
       await exportReportsToExcel({
-        title: 'ملخص لوحة التحكم — تقارير المبيعات اليومية',
-        dateRangeLabel: `${startDate} إلى ${endDate}`,
+        title: bi('ملخص لوحة التحكم — تقارير المبيعات اليومية', 'Dashboard Summary — Daily Sales Reports'),
+        dateRangeLabel: bi(`${startDate} إلى ${endDate}`, `${startDate} to ${endDate}`),
         branchLabel: selectedBranchLabel,
         reports: filteredReports,
         allReports: reports,
       });
-      notify('success', 'تم تصدير ملف Excel بنجاح');
+      notify('success', bi('تم تصدير ملف Excel بنجاح', 'Excel file exported successfully'));
     } catch (err) {
-      notify('error', 'فشل تصدير ملف Excel', parseArabicError(err));
+      notify('error', bi('فشل تصدير ملف Excel', 'Failed to export Excel'), parseArabicError(err));
     } finally {
       setExporting(false);
     }
@@ -346,8 +370,8 @@ function AdminDashboard() {
 
   const handlePrintPdf = () => {
     printReportsAsPdf({
-      title: 'ملخص لوحة التحكم — تقارير المبيعات اليومية',
-      dateRangeLabel: `${startDate} إلى ${endDate}`,
+      title: bi('ملخص لوحة التحكم — تقارير المبيعات اليومية', 'Dashboard Summary — Daily Sales Reports'),
+      dateRangeLabel: bi(`${startDate} إلى ${endDate}`, `${startDate} to ${endDate}`),
       branchLabel: selectedBranchLabel,
       reports: filteredReports,
       allReports: reports,
@@ -361,13 +385,16 @@ function AdminDashboard() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-[11px] font-semibold tracking-wide text-[#C6B697]">
-              الإدارة العامة · عماد رزق
+              {bi('الإدارة العامة · عماد رزق', 'HEAD OFFICE · EMAD RIZQ')}
             </p>
             <h2 className="mt-1 text-lg font-bold text-[#EAE6DF] sm:text-xl">
-              ملخص الأداء المالي لجميع الفروع
+              {bi('ملخص الأداء المالي لجميع الفروع', 'Financial Performance Overview')}
             </h2>
             <p className="mt-1 text-xs text-[#BDB7AC]">
-              متابعة فورية لإجمالي المبيعات، الكاش، الشبكة، فوارق الإيداع، ورصد الفروع غير المرسلة يومياً.
+              {bi(
+                'متابعة فورية لإجمالي المبيعات، الكاش، الشبكة، فوارق الإيداع، ورصد الفروع غير المرسلة يومياً.',
+                'Real-time tracking of total sales, cash, card collections, deposit carryovers, and missing daily reports.',
+              )}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -376,21 +403,21 @@ function AdminDashboard() {
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-white/10 whitespace-nowrap"
             >
               <Target className="h-4 w-4 text-[#C6B697]" />
-              <span>الأهداف والإغلاق</span>
+              <span>{bi('الأهداف والإغلاق', 'Targets & Closing')}</span>
             </Link>
             <Link
               to="/branches"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-white/10 whitespace-nowrap"
             >
               <Building2 className="h-4 w-4 text-[#C6B697]" />
-              <span>إدارة الفروع ({branches.length})</span>
+              <span>{bi(`إدارة الفروع (${branches.length})`, `Branches (${branches.length})`)}</span>
             </Link>
             <Link
               to="/reports"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#C6B697] px-3.5 py-2 text-xs font-bold text-[#111111] transition-colors hover:bg-[#D4C6AA] whitespace-nowrap"
             >
-              <span>كافة التقارير</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" />
+              <span>{bi('كافة التقارير', 'All Reports')}</span>
+              <ActionArrow className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
@@ -403,11 +430,11 @@ function AdminDashboard() {
             <div className="flex max-w-full items-center overflow-x-auto rounded-xl bg-[#F6F5F2] p-1">
               {(
                 [
-                  { id: 'today', label: 'اليوم' },
-                  { id: '7d', label: '7 أيام' },
-                  { id: '30d', label: '30 يوماً' },
-                  { id: 'month', label: 'هذا الشهر' },
-                  { id: 'custom', label: 'نطاق مخصص' },
+                  { id: 'today', label: bi('اليوم', 'Today') },
+                  { id: '7d', label: bi('7 أيام', '7 Days') },
+                  { id: '30d', label: bi('30 يوماً', '30 Days') },
+                  { id: 'month', label: bi('هذا الشهر', 'This Month') },
+                  { id: 'custom', label: bi('نطاق مخصص', 'Custom') },
                 ] as { id: RangePreset; label: string }[]
               ).map((tab) => (
                 <button
@@ -434,7 +461,7 @@ function AdminDashboard() {
                   onChange={(e) => setStartDate(e.target.value)}
                   className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-1.5 font-mono text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
                 />
-                <span className="text-xs text-[#6E6A63]">إلى</span>
+                <span className="text-xs text-[#6E6A63]">{bi('إلى', 'to')}</span>
                 <input
                   type="date"
                   value={endDate}
@@ -452,7 +479,7 @@ function AdminDashboard() {
                 onChange={(e) => setSelectedBranchId(e.target.value)}
                 className="rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513] focus:border-[#111111] focus:outline-none"
               >
-                <option value="all">جميع الفروع ({branches.length})</option>
+                <option value="all">{bi(`جميع الفروع (${branches.length})`, `All Branches (${branches.length})`)}</option>
                 {branches.map((b) => (
                   <option key={b.branchId} value={b.branchId}>
                     {b.branchName}
@@ -470,7 +497,7 @@ function AdminDashboard() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#161513] hover:bg-[#F6F5F2] whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
+              <span>{bi('تحديث', 'Refresh')}</span>
             </button>
             <button
               type="button"
@@ -479,7 +506,7 @@ function AdminDashboard() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 text-xs font-medium text-[#111111] hover:bg-[#F6F5F2] disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>{exporting ? 'جاري التصدير...' : 'تصدير Excel'}</span>
+              <span>{exporting ? bi('جاري التصدير...', 'Exporting...') : bi('تصدير Excel', 'Export Excel')}</span>
             </button>
             <button
               type="button"
@@ -488,7 +515,7 @@ function AdminDashboard() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] disabled:opacity-50 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>طباعة / PDF</span>
+              <span>{bi('طباعة / PDF', 'Print / PDF')}</span>
             </button>
           </div>
         </div>
@@ -499,10 +526,12 @@ function AdminDashboard() {
         <section className="rounded-xl border border-[#C6B697]/50 bg-white p-6">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-base font-bold text-[#111111]">ابدأ بإعداد فروع ERIZQ</h2>
+              <h2 className="text-base font-bold text-[#111111]">{bi('ابدأ بإعداد فروع ERIZQ', 'Get Started with ERIZQ Branches')}</h2>
               <p className="mt-1 text-sm text-[#6E6A63]">
-                لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن كل فرع من إرسال تقارير المبيعات
-                اليومية.
+                {bi(
+                  'لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن كل فرع من إرسال تقارير المبيعات اليومية.',
+                  'No branches exist in the database yet. Add your first branch so daily sales reports can be submitted.',
+                )}
               </p>
             </div>
             <Link
@@ -510,63 +539,72 @@ function AdminDashboard() {
               className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#262421] whitespace-nowrap"
             >
               <Building2 className="h-4 w-4" />
-              <span>إضافة أول فرع</span>
+              <span>{bi('إضافة أول فرع', 'Add First Branch')}</span>
             </Link>
           </div>
         </section>
       )}
 
-      {/* 6 Main KPI Cards — 2 cols on mobile, 3 on tablet, 6 on wide PC */}
+      {/* 6 Main KPI Cards */}
       <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         {[
           {
-            label: 'إجمالي المبيعات',
-            value: formatSARFromHalalas(kpis.totalSales),
-            meta: `${filteredReports.length} تقرير`,
+            label: bi('إجمالي المبيعات', 'Total Sales'),
+            value: formatSARFromHalalas(kpis.totalSales, true, lang),
+            meta: bi(`${filteredReports.length} تقرير`, `${filteredReports.length} reports`),
             accent: 'text-[#111111]',
           },
           {
-            label: 'إجمالي الكاش',
-            value: formatSARFromHalalas(kpis.cash),
+            label: bi('إجمالي الكاش', 'Total Cash'),
+            value: formatSARFromHalalas(kpis.cash, true, lang),
             meta:
               kpis.totalSales > 0
-                ? `${Math.round((kpis.cash / kpis.totalSales) * 100)}% من المبيعات`
-                : '0% من المبيعات',
+                ? bi(
+                    `${Math.round((kpis.cash / kpis.totalSales) * 100)}% من المبيعات`,
+                    `${Math.round((kpis.cash / kpis.totalSales) * 100)}% of sales`,
+                  )
+                : bi('0% من المبيعات', '0% of sales'),
             accent: 'text-[#161513]',
           },
           {
-            label: 'إجمالي الشبكة',
-            value: formatSARFromHalalas(kpis.card),
+            label: bi('إجمالي الشبكة', 'Total Card'),
+            value: formatSARFromHalalas(kpis.card, true, lang),
             meta:
               kpis.totalSales > 0
-                ? `${Math.round((kpis.card / kpis.totalSales) * 100)}% من المبيعات`
-                : '0% من المبيعات',
+                ? bi(
+                    `${Math.round((kpis.card / kpis.totalSales) * 100)}% من المبيعات`,
+                    `${Math.round((kpis.card / kpis.totalSales) * 100)}% of sales`,
+                  )
+                : bi('0% من المبيعات', '0% of sales'),
             accent: 'text-[#262421]',
           },
           {
-            label: 'إجمالي المصروفات',
-            value: formatSARFromHalalas(kpis.expenses),
+            label: bi('إجمالي المصروفات', 'Total Expenses'),
+            value: formatSARFromHalalas(kpis.expenses, true, lang),
             meta:
               kpis.totalSales > 0
-                ? `${((kpis.expenses / kpis.totalSales) * 100).toFixed(1)}% من المبيعات`
+                ? bi(
+                    `${((kpis.expenses / kpis.totalSales) * 100).toFixed(1)}% من المبيعات`,
+                    `${((kpis.expenses / kpis.totalSales) * 100).toFixed(1)}% of sales`,
+                  )
                 : '—',
             accent: 'text-[#B45309]',
           },
           {
-            label: 'إجمالي الإيداعات',
-            value: formatSARFromHalalas(kpis.deposit),
-            meta: 'مجموع الإيداعات الفعلية',
+            label: bi('إجمالي الإيداعات', 'Total Deposits'),
+            value: formatSARFromHalalas(kpis.deposit, true, lang),
+            meta: bi('مجموع الإيداعات الفعلية', 'Total actual bank deposits'),
             accent: 'text-[#161513]',
           },
           {
-            label: 'الرصيد المرحّل للإيداع',
-            value: formatSARFromHalalas(totalCarriedOverBalance),
+            label: bi('الرصيد المرحّل للإيداع', 'Cash Carryover'),
+            value: formatSARFromHalalas(totalCarriedOverBalance, true, lang),
             meta:
               totalCarriedOverBalance === 0
-                ? 'كامل الأرصدة النقدية مودعة'
+                ? bi('كامل الأرصدة النقدية مودعة', 'All cash balances deposited')
                 : totalCarriedOverBalance > 0
-                  ? 'متبقي نقدي مرحّل للإيداع'
-                  : 'إيداع زائد عن المطلوب',
+                  ? bi('متبقي نقدي مرحّل للإيداع', 'Remaining cash pending deposit')
+                  : bi('إيداع زائد عن المطلوب', 'Excess deposit recorded'),
             accent:
               totalCarriedOverBalance > 0
                 ? 'text-[#8F7748]'
@@ -598,17 +636,19 @@ function AdminDashboard() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <Target className="h-4 w-4 text-[#8F7748]" />
-              <h2 className="text-sm font-bold text-[#161513]">تقدم هدف المبيعات للشهر الحالي</h2>
+              <h2 className="text-sm font-bold text-[#161513]">
+                {bi('تقدم هدف المبيعات للشهر الحالي', 'Current Month Sales Target Progress')}
+              </h2>
               <span className="text-xs text-[#6E6A63]">
-                · متبقي {currentMonthTargetSummary.progress.remainingDays} يوماً
+                · {bi(`متبقي ${currentMonthTargetSummary.progress.remainingDays} يوماً`, `${currentMonthTargetSummary.progress.remainingDays} days left`)}
               </span>
             </div>
             <Link
               to="/monthly-reports"
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] hover:underline whitespace-nowrap"
             >
-              <span>تفاصيل الأهداف والإغلاق الشهري</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" />
+              <span>{bi('تفاصيل الأهداف والإغلاق الشهري', 'Monthly Targets & Closing')}</span>
+              <ActionArrow className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -628,29 +668,29 @@ function AdminDashboard() {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-3 text-[#6E6A63]">
               <span>
-                المحقق:{' '}
+                {bi('المحقق:', 'Achieved:')}{' '}
                 <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(currentMonthTargetSummary.actualHalalas)}
+                  {formatSARFromHalalas(currentMonthTargetSummary.actualHalalas, true, lang)}
                 </strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                الهدف:{' '}
+                {bi('الهدف:', 'Target:')}{' '}
                 <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
-                  {formatSARFromHalalas(currentMonthTargetSummary.targetHalalas)}
+                  {formatSARFromHalalas(currentMonthTargetSummary.targetHalalas, true, lang)}
                 </strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
                 {currentMonthTargetSummary.remainingHalalas > 0 ? (
                   <>
-                    المتبقي:{' '}
+                    {bi('المتبقي:', 'Remaining:')}{' '}
                     <strong className="font-mono text-[#8F7748] tabular-nums" dir="ltr">
-                      {formatSARFromHalalas(currentMonthTargetSummary.remainingHalalas)}
+                      {formatSARFromHalalas(currentMonthTargetSummary.remainingHalalas, true, lang)}
                     </strong>
                   </>
                 ) : (
-                  <strong className="text-[#15803D]">تم تحقيق الهدف الشهري</strong>
+                  <strong className="text-[#15803D]">{bi('تم تحقيق الهدف الشهري', 'Monthly Target Achieved')}</strong>
                 )}
               </span>
             </div>
@@ -669,10 +709,16 @@ function AdminDashboard() {
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
               <div>
                 <h2 className="text-sm font-bold text-[#161513]">
-                  تقارير بانتظار اعتماد التعديل ({pendingApprovalReports.length})
+                  {bi(
+                    `تقارير بانتظار اعتماد التعديل (${pendingApprovalReports.length})`,
+                    `Reports Pending Amendment Approval (${pendingApprovalReports.length})`,
+                  )}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#6E6A63]">
-                  توجد طلبات تعديل مرفوعة من مديري الفروع وتحتاج إلى مراجعة واعتماد الإدارة.
+                  {bi(
+                    'توجد طلبات تعديل مرفوعة من الفروع وتحتاج إلى مراجعة واعتماد الإدارة.',
+                    'Amendment requests submitted by branches require management review and approval.',
+                  )}
                 </p>
               </div>
             </div>
@@ -680,8 +726,8 @@ function AdminDashboard() {
               to="/reports?status=pending_approval"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421] whitespace-nowrap"
             >
-              <span>مراجعة الطلبات</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" />
+              <span>{bi('مراجعة الطلبات', 'Review Requests')}</span>
+              <ActionArrow className="h-3.5 w-3.5" />
             </Link>
           </div>
         </section>
@@ -693,23 +739,35 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#161513]">اتجاه المبيعات اليومية وصافي المبيعات</h2>
+              <h2 className="text-sm font-bold text-[#161513]">
+                {bi('اتجاه المبيعات اليومية وصافي المبيعات', 'Daily Total & Net Sales Trend')}
+              </h2>
               <p className="mt-0.5 text-xs text-[#6E6A63]">
-                الفترة من {startDate} إلى {endDate} (بالريال السعودي)
+                {bi(
+                  `الفترة من ${startDate} إلى ${endDate} (بالريال السعودي)`,
+                  `Period ${startDate} to ${endDate} (SAR)`,
+                )}
               </p>
             </div>
           </div>
 
           {dailyTrendData.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center rounded-lg bg-[#F6F5F2] text-center">
-              <p className="text-sm font-medium text-[#161513]">لا توجد بيانات مبيعات ضمن الفترة المختارة</p>
-              <p className="mt-1 text-xs text-[#6E6A63]">ستظهر الرسوم البيانية فور إرسال التقارير اليومية من الفروع.</p>
+              <p className="text-sm font-medium text-[#161513]">
+                {bi('لا توجد بيانات مبيعات ضمن الفترة المختارة', 'No sales data within the selected period')}
+              </p>
+              <p className="mt-1 text-xs text-[#6E6A63]">
+                {bi(
+                  'ستظهر الرسوم البيانية فور إرسال التقارير اليومية من الفروع.',
+                  'Charts will appear as soon as branches submit daily reports.',
+                )}
+              </p>
               <Link
                 to="/submit-report"
                 className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#262421]"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
-                <span>إضافة تقرير يومي</span>
+                <span>{bi('إضافة تقرير يومي', 'Submit Daily Report')}</span>
               </Link>
             </div>
           ) : (
@@ -730,19 +788,21 @@ function AdminDashboard() {
                   <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                   <Tooltip
-                    formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                    formatter={(value: unknown) => [
+                      `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currencyUnit}`,
+                    ]}
                     contentStyle={{
                       borderRadius: '8px',
                       border: '1px solid #E6E3DC',
                       fontSize: '12px',
-                      direction: 'rtl',
+                      direction: isAr ? 'rtl' : 'ltr',
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Area
                     type="monotone"
                     dataKey="totalSales"
-                    name="إجمالي المبيعات"
+                    name={bi('إجمالي المبيعات', 'Total Sales')}
                     stroke="#111111"
                     strokeWidth={2}
                     fill="url(#erizqTotalFill)"
@@ -750,7 +810,7 @@ function AdminDashboard() {
                   <Area
                     type="monotone"
                     dataKey="netSales"
-                    name="صافي المبيعات"
+                    name={bi('صافي المبيعات', 'Net Sales')}
                     stroke="#C6B697"
                     strokeWidth={2}
                     fill="url(#erizqNetFill)"
@@ -765,14 +825,18 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 lg:col-span-5">
           <div className="mb-4">
             <h2 className="text-sm font-bold text-[#161513]">
-              {profile?.role === 'admin' ? 'أداء الفروع (إجمالي مقابل صافي المبيعات)' : 'مقارنة الكاش مقابل الشبكة'}
+              {profile?.role === 'admin'
+                ? bi('أداء الفروع (إجمالي مقابل صافي المبيعات)', 'Branch Performance (Total vs Net Sales)')
+                : bi('مقارنة الكاش مقابل الشبكة', 'Cash vs Card Comparison')}
             </h2>
-            <p className="mt-0.5 text-xs text-[#6E6A63]">مشتق مباشرة من سجلات Cloud Firestore</p>
+            <p className="mt-0.5 text-xs text-[#6E6A63]">
+              {bi('مشتق مباشرة من سجلات Cloud Firestore', 'Derived directly from live Firestore records')}
+            </p>
           </div>
 
           {(profile?.role === 'admin' ? branchPerformanceData : dailyTrendData).length === 0 ? (
             <div className="flex h-64 items-center justify-center rounded-lg bg-[#F6F5F2] text-xs text-[#6E6A63]">
-              لا توجد بيانات للمقارنة في الفترة المحددة.
+              {bi('لا توجد بيانات للمقارنة في الفترة المحددة.', 'No comparison data for the selected period.')}
             </div>
           ) : (
             <div className="h-72 w-full" dir="ltr">
@@ -783,12 +847,14 @@ function AdminDashboard() {
                     <XAxis dataKey="branchName" tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <Tooltip
-                      formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                      formatter={(value: unknown) => [
+                        `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currencyUnit}`,
+                      ]}
                       contentStyle={{ borderRadius: '8px', border: '1px solid #E6E3DC', fontSize: '12px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="totalSales" name="إجمالي المبيعات" fill="#111111" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="netSales" name="صافي المبيعات" fill="#C6B697" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="totalSales" name={bi('إجمالي المبيعات', 'Total Sales')} fill="#111111" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="netSales" name={bi('صافي المبيعات', 'Net Sales')} fill="#C6B697" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 ) : (
                   <BarChart data={dailyTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -796,12 +862,14 @@ function AdminDashboard() {
                     <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <YAxis tick={{ fontSize: 11, fill: '#6E6A63' }} />
                     <Tooltip
-                      formatter={(value: unknown) => [`${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`]}
+                      formatter={(value: unknown) => [
+                        `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currencyUnit}`,
+                      ]}
                       contentStyle={{ borderRadius: '8px', border: '1px solid #E6E3DC', fontSize: '12px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="cash" name="الكاش" fill="#111111" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="card" name="الشبكة" fill="#C6B697" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="cash" name={bi('الكاش', 'Cash')} fill="#111111" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="card" name={bi('الشبكة', 'Card')} fill="#C6B697" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 )}
               </ResponsiveContainer>
@@ -816,9 +884,11 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 xl:col-span-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#161513]">رصد التقارير المفقودة للفروع</h2>
+              <h2 className="text-sm font-bold text-[#161513]">
+                {bi('رصد التقارير المفقودة للفروع', 'Missing Branch Reports')}
+              </h2>
               <p className="mt-0.5 text-xs text-[#6E6A63]">
-                {formatArabicDate(checkDate)} · غير المرسلة: {missingCount}
+                {formatArabicDate(checkDate, lang)} · {bi(`غير المرسلة: ${missingCount}`, `Missing: ${missingCount}`)}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -836,10 +906,10 @@ function AdminDashboard() {
           <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-[#F6F5F2] p-1">
             {(
               [
-                { id: 'all', label: `الكل (${missingDetectionRows.length})` },
-                { id: 'missing', label: `لم يتم الإرسال (${missingCount})` },
-                { id: 'submitted', label: 'تم الإرسال' },
-                { id: 'pending_approval', label: 'بانتظار الاعتماد' },
+                { id: 'all', label: bi(`الكل (${missingDetectionRows.length})`, `All (${missingDetectionRows.length})`) },
+                { id: 'missing', label: bi(`لم يتم الإرسال (${missingCount})`, `Missing (${missingCount})`) },
+                { id: 'submitted', label: bi('تم الإرسال', 'Submitted') },
+                { id: 'pending_approval', label: bi('بانتظار الاعتماد', 'Pending') },
               ] as { id: MissingFilter; label: string }[]
             ).map((f) => (
               <button
@@ -861,16 +931,16 @@ function AdminDashboard() {
             {filteredMissingRows.length === 0 ? (
               <div className="rounded-lg bg-[#F6F5F2] py-8 text-center text-xs text-[#6E6A63]">
                 {branches.length === 0
-                  ? 'لا توجد فروع نشطة حالياً.'
-                  : 'لا توجد فروع مطابقة لحالة التصفية في هذا التاريخ.'}
+                  ? bi('لا توجد فروع نشطة حالياً.', 'No active branches currently.')
+                  : bi('لا توجد فروع مطابقة لحالة التصفية في هذا التاريخ.', 'No branches match this filter on this date.')}
               </div>
             ) : (
-              <table className="w-full text-right text-xs">
+              <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
-                    <th className="py-2.5 font-semibold">الفرع</th>
-                    <th className="py-2.5 font-semibold">الحالة</th>
-                    <th className="py-2.5 font-semibold">وقت الإرسال</th>
+                    <th className="py-2.5 text-start font-semibold">{bi('الفرع', 'Branch')}</th>
+                    <th className="py-2.5 text-start font-semibold">{bi('الحالة', 'Status')}</th>
+                    <th className="py-2.5 text-start font-semibold">{bi('وقت الإرسال', 'Submitted At')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6E3DC]">
@@ -892,7 +962,7 @@ function AdminDashboard() {
                         <ReportStatusText status={row.status} />
                       </td>
                       <td className="py-3 font-mono text-[#6E6A63] tabular-nums">
-                        {row.report ? formatRiyadhTimeOnly(row.report.submittedAt) : '—'}
+                        {row.report ? formatRiyadhTimeOnly(row.report.submittedAt, lang) : '—'}
                       </td>
                     </tr>
                   ))}
@@ -904,8 +974,11 @@ function AdminDashboard() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 text-[11px]">
             <span className="text-[#6E6A63]">
               {featureSettings.dailyMissingAlertEnabled
-                ? `التنبيه التلقائي للأدمن مفعّل يومياً الساعة ${formatAlertHourArabic(featureSettings.dailyMissingAlertHour)}`
-                : 'التنبيه التلقائي اليومي موقوف من الإعدادات'}
+                ? bi(
+                    `التنبيه التلقائي للأدمن مفعّل يومياً الساعة ${formatAlertHourArabic(featureSettings.dailyMissingAlertHour)}`,
+                    `Auto admin alert enabled daily at ${formatAlertHourArabic(featureSettings.dailyMissingAlertHour)}`,
+                  )
+                : bi('التنبيه التلقائي اليومي موقوف من الإعدادات', 'Daily auto alert is disabled in Settings')}
             </span>
             <div className="flex items-center gap-2">
               {missingCount > 0 && (
@@ -916,11 +989,11 @@ function AdminDashboard() {
                   className="inline-flex items-center gap-1 rounded-lg border border-[#DFD8CA] bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#8F7748] transition-colors hover:bg-[#F3ECE0] disabled:opacity-50 whitespace-nowrap"
                 >
                   <BellRing className="h-3 w-3" />
-                  <span>{sendingMissingAlert ? 'جاري التنبيه...' : 'إرسال تنبيه الآن'}</span>
+                  <span>{sendingMissingAlert ? bi('جاري التنبيه...', 'Sending...') : bi('إرسال تنبيه الآن', 'Send Alert Now')}</span>
                 </button>
               )}
               <Link to="/settings" className="font-semibold text-[#111111] hover:underline whitespace-nowrap">
-                ضبط التنبيه
+                {bi('ضبط التنبيه', 'Configure Alert')}
               </Link>
             </div>
           </div>
@@ -930,21 +1003,23 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 xl:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-[#161513]">أحدث التقارير المرسلة</h2>
-              <p className="mt-0.5 text-xs text-[#6E6A63]">اضغط على أي تقرير لعرض التفاصيل أو التعديل</p>
+              <h2 className="text-sm font-bold text-[#161513]">{bi('أحدث التقارير المرسلة', 'Recent Submitted Reports')}</h2>
+              <p className="mt-0.5 text-xs text-[#6E6A63]">
+                {bi('اضغط على أي تقرير لعرض التفاصيل أو التعديل', 'Click any report to view details or edit')}
+              </p>
             </div>
             <Link
               to="/reports"
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] hover:underline whitespace-nowrap"
             >
-              <span>عرض كافة التقارير</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" />
+              <span>{bi('عرض كافة التقارير', 'View All Reports')}</span>
+              <ActionArrow className="h-3.5 w-3.5" />
             </Link>
           </div>
 
           {filteredReports.length === 0 ? (
             <div className="rounded-xl bg-[#F6F5F2] py-10 text-center text-xs text-[#6E6A63]">
-              لم يتم إرسال أي تقارير خلال الفترة المحددة.
+              {bi('لم يتم إرسال أي تقارير خلال الفترة المحددة.', 'No reports submitted during the selected period.')}
             </div>
           ) : (
             <>
@@ -964,9 +1039,9 @@ function AdminDashboard() {
                       <ReportStatusText status={rep.status} />
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="text-[#6E6A63]">إجمالي المبيعات</span>
+                      <span className="text-[#6E6A63]">{bi('إجمالي المبيعات', 'Total Sales')}</span>
                       <span className="font-mono font-bold text-[#111111] tabular-nums" dir="ltr">
-                        {formatSARFromHalalas(rep.totalSalesHalalas)}
+                        {formatSARFromHalalas(rep.totalSalesHalalas, true, lang)}
                       </span>
                     </div>
                   </Link>
@@ -975,15 +1050,15 @@ function AdminDashboard() {
 
               {/* Desktop table */}
               <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead>
                     <tr className="border-b border-[#E6E3DC] text-[#6E6A63]">
-                      <th className="py-2.5 font-semibold">التاريخ</th>
-                      <th className="py-2.5 font-semibold">الفرع</th>
-                      <th className="py-2.5 font-semibold">إجمالي المبيعات</th>
-                      <th className="py-2.5 font-semibold">المطلوب للإيداع</th>
-                      <th className="py-2.5 font-semibold">المرحّل للتالي</th>
-                      <th className="py-2.5 font-semibold">الحالة</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('التاريخ', 'Date')}</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('الفرع', 'Branch')}</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('إجمالي المبيعات', 'Total Sales')}</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('المطلوب للإيداع', 'Expected Dep.')}</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('المرحّل للتالي', 'Next Carry')}</th>
+                      <th className="py-2.5 text-start font-semibold">{bi('الحالة', 'Status')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E3DC]">
@@ -992,35 +1067,35 @@ function AdminDashboard() {
                       const reqDep = entry?.requiredDepositHalalas ?? rep.cashHalalas - rep.expensesHalalas;
                       const carried = entry?.carriedOverBalanceHalalas ?? reqDep - rep.depositHalalas;
                       return (
-                      <tr key={rep.reportId} className="transition-colors hover:bg-[#F6F5F2]">
-                        <td className="py-3 font-mono text-[#6E6A63] tabular-nums">{rep.reportDate}</td>
-                        <td className="py-3 font-medium text-[#161513]">
-                          <Link to={`/reports/${rep.reportId}`} className="hover:text-[#111111] hover:underline">
-                            {rep.branchName}
-                          </Link>
-                        </td>
-                        <td className="py-3 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
-                          {formatSARFromHalalas(rep.totalSalesHalalas)}
-                        </td>
-                        <td className="py-3 font-mono text-[#161513] tabular-nums" dir="ltr">
-                          {formatSARFromHalalas(reqDep)}
-                        </td>
-                        <td
-                          className={`py-3 font-mono tabular-nums ${
-                            carried > 0
-                              ? 'font-semibold text-[#8F7748]'
-                              : carried < 0
-                                ? 'font-semibold text-[#B91C1C]'
-                                : 'text-[#15803D]'
-                          }`}
-                          dir="ltr"
-                        >
-                          {formatSARFromHalalas(carried)}
-                        </td>
-                        <td className="py-3">
-                          <ReportStatusText status={rep.status} />
-                        </td>
-                      </tr>
+                        <tr key={rep.reportId} className="transition-colors hover:bg-[#F6F5F2]">
+                          <td className="py-3 font-mono text-[#6E6A63] tabular-nums">{rep.reportDate}</td>
+                          <td className="py-3 font-medium text-[#161513]">
+                            <Link to={`/reports/${rep.reportId}`} className="hover:text-[#111111] hover:underline">
+                              {rep.branchName}
+                            </Link>
+                          </td>
+                          <td className="py-3 font-mono font-semibold text-[#111111] tabular-nums" dir="ltr">
+                            {formatSARFromHalalas(rep.totalSalesHalalas, true, lang)}
+                          </td>
+                          <td className="py-3 font-mono text-[#161513] tabular-nums" dir="ltr">
+                            {formatSARFromHalalas(reqDep, true, lang)}
+                          </td>
+                          <td
+                            className={`py-3 font-mono tabular-nums ${
+                              carried > 0
+                                ? 'font-semibold text-[#8F7748]'
+                                : carried < 0
+                                  ? 'font-semibold text-[#B91C1C]'
+                                  : 'text-[#15803D]'
+                            }`}
+                            dir="ltr"
+                          >
+                            {formatSARFromHalalas(carried, true, lang)}
+                          </td>
+                          <td className="py-3">
+                            <ReportStatusText status={rep.status} />
+                          </td>
+                        </tr>
                       );
                     })}
                   </tbody>
