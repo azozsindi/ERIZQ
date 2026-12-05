@@ -1,4 +1,5 @@
 import express, { NextFunction, Request, Response } from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -949,12 +950,18 @@ async function startServer() {
     res.status(404).json({ error: 'المسار المطلوب غير موجود.' });
   });
 
+  const httpServer = http.createServer(app);
+
   // Vite dev middleware or static production build
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+        ws: { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -967,7 +974,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`ERIZQ server listening on http://0.0.0.0:${port} (Firebase project: ${FIREBASE_PROJECT_ID})`);
   });
 }
