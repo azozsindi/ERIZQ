@@ -153,10 +153,10 @@ export function SettingsPage() {
             />
             <div>
               <span className="block text-xs font-semibold text-[#161513]">
-                السماح للموظفين باختيار تواريخ سابقة عند الإرسال
+                السماح للفروع باختيار تواريخ سابقة عند الإرسال
               </span>
               <span className="block text-xs text-[#6E6A63]">
-                في حال التعطيل، يُقصر الإرسال للموظفين على تاريخ اليوم الحالي فقط.
+                في حال التعطيل، يُقصر الإرسال للفروع على تاريخ اليوم الحالي فقط.
               </span>
             </div>
           </label>

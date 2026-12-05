@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -126,6 +127,7 @@ export default function App() {
               <Route path="*" element={<RoleHomeRedirect />} />
             </Routes>
           </BrowserRouter>
+          <OfflineIndicator />
         </AuthProvider>
       </ToastProvider>
     </ErrorBoundary>

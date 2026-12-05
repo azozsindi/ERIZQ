@@ -755,7 +755,7 @@ async function startServer() {
         views: [{ rightToLeft: true, state: 'frozen', ySplit: 5 }],
       });
 
-      sheet.mergeCells('A1:O1');
+      sheet.mergeCells('A1:N1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = `EMAD RIZQ · عماد رزق — ${String(title).slice(0, 120)}`;
       titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFEAE6DF' } };
@@ -763,7 +763,7 @@ async function startServer() {
       titleCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       sheet.getRow(1).height = 36;
 
-      sheet.mergeCells('A2:O2');
+      sheet.mergeCells('A2:N2');
       const metaCell = sheet.getCell('A2');
       metaCell.value = `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار: ${getRiyadhTimestampFormatted()}`;
       metaCell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
@@ -771,7 +771,7 @@ async function startServer() {
       metaCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       sheet.getRow(2).height = 24;
 
-      sheet.mergeCells('A3:O3');
+      sheet.mergeCells('A3:N3');
       sheet.getCell('A3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6B697' } };
       sheet.getRow(3).height = 4;
       sheet.getRow(4).height = 10;
@@ -780,7 +780,6 @@ async function startServer() {
         'رقم التقرير',
         'التاريخ',
         'الفرع',
-        'الموظف',
         'مبيعات الكاش (ر.س)',
         'مبيعات الشبكة (ر.س)',
         'إجمالي المبيعات (ر.س)',
@@ -806,7 +805,7 @@ async function startServer() {
         };
       });
 
-      [26, 14, 22, 20, 16, 16, 17, 15, 17, 17, 17, 16, 18, 16, 30].forEach((w, idx) => {
+      [26, 14, 24, 16, 16, 17, 15, 17, 17, 17, 16, 18, 16, 30].forEach((w, idx) => {
         sheet.getColumn(idx + 1).width = w;
       });
 
@@ -837,7 +836,7 @@ async function startServer() {
 
         const row = sheet.addRow([
           String(r.reportId || ''), String(r.reportDate || ''), String(r.branchName || ''),
-          String(r.employeeName || ''), cash / 100, card / 100, total / 100,
+          cash / 100, card / 100, total / 100,
           expenses / 100, net / 100, prevCarry / 100, requiredDeposit / 100,
           deposit / 100, carriedOver / 100,
           STATUS_LABELS_AR[r.status] || String(r.status || ''), String(r.notes || ''),
@@ -847,7 +846,7 @@ async function startServer() {
           cell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
           if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF9F6' } };
           cell.border = { bottom: { style: 'thin', color: { argb: 'FFE6E3DC' } } };
-          if (colNum >= 5 && colNum <= 13) {
+          if (colNum >= 4 && colNum <= 12) {
             cell.numFmt = '#,##0.00';
             cell.alignment = { vertical: 'middle', horizontal: 'left' };
           } else {
@@ -857,7 +856,7 @@ async function startServer() {
       });
 
       const totalRow = sheet.addRow([
-        `الإجمالي (${reports.length} تقرير)`, '', '', '',
+        `الإجمالي (${reports.length} تقرير)`, '', '',
         sumCash / 100, sumCard / 100, sumTotal / 100,
         sumExpenses / 100, sumNet / 100, '—', '—', sumDeposit / 100, '—', '', '',
       ]);
@@ -869,7 +868,7 @@ async function startServer() {
           top: { style: 'medium', color: { argb: 'FF111111' } },
           bottom: { style: 'double', color: { argb: 'FF111111' } },
         };
-        if (colNum >= 5 && colNum <= 13 && typeof cell.value === 'number') {
+        if (colNum >= 4 && colNum <= 12 && typeof cell.value === 'number') {
           cell.numFmt = '#,##0.00';
           cell.alignment = { vertical: 'middle', horizontal: 'left' };
         } else {
@@ -896,7 +895,7 @@ async function startServer() {
       }
 
       const headers = [
-        'رقم التقرير', 'التاريخ', 'الفرع', 'الموظف',
+        'رقم التقرير', 'التاريخ', 'الفرع',
         'الكاش (ر.س)', 'الشبكة (ر.س)', 'إجمالي المبيعات (ر.س)',
         'المصروفات (ر.س)', 'صافي المبيعات (ر.س)',
         'كاش اليوم السابق (ر.س)', 'المطلوب للإيداع (ر.س)',
@@ -925,7 +924,7 @@ async function startServer() {
             : requiredDeposit - deposit;
         lines.push(
           [
-            r.reportId, r.reportDate, r.branchName, r.employeeName,
+            r.reportId, r.reportDate, r.branchName,
             (cash / 100).toFixed(2), (card / 100).toFixed(2), (total / 100).toFixed(2),
             (expenses / 100).toFixed(2), (net / 100).toFixed(2),
             (prevCarry / 100).toFixed(2), (requiredDeposit / 100).toFixed(2),

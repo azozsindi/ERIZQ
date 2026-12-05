@@ -139,7 +139,7 @@ export async function submitDailyReport(
   const safeEmployeeName =
     (actor.fullName || actor.username || '').trim().slice(0, 120).length >= 2
       ? (actor.fullName || actor.username || '').trim().slice(0, 120)
-      : 'موظف الفرع';
+      : safeBranchName;
 
   const cashHalalas = Math.trunc(Math.round(validated.cashHalalas));
   const cardHalalas = Math.trunc(Math.round(validated.cardHalalas));
@@ -257,7 +257,7 @@ export async function submitDailyReport(
       title: hasDiff
         ? `تقرير جديد بفرق إيداع — ${input.branch.branchName}`
         : `تقرير مبيعات جديد — ${input.branch.branchName}`,
-      message: `أرسل ${actor.fullName} تقرير يوم ${validated.reportDate} بإجمالي مبيعات ${validated.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
+      message: `تم استلام تقرير فرع ${input.branch.branchName} ليوم ${validated.reportDate} بإجمالي مبيعات ${validated.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س`,
       type: 'report',
       read: false,
       link: `/reports/${reportId}`,
@@ -582,7 +582,7 @@ export async function branchEditReport(
       notificationId: notifId,
       recipientId: 'admins',
       title: `تعديل تقرير يومي — ${report.branchName}`,
-      message: `قام ${actor.fullName} بتعديل تقرير ${report.reportDate}: ${reasonText.slice(0, 120)}`,
+      message: `تم تعديل تقرير فرع ${report.branchName} ليوم ${report.reportDate}: ${reasonText.slice(0, 120)}`,
       type: 'amendment',
       read: false,
       link: `/reports/${report.reportId}`,
@@ -664,7 +664,7 @@ export async function requestReportAmendment(
       notificationId: notifId,
       recipientId: 'admins',
       title: `طلب تعديل تقرير — ${report.branchName}`,
-      message: `طلب ${actor.fullName} تعديل تقرير ${report.reportDate}: ${input.reason.trim().slice(0, 120)}`,
+      message: `طلب فرع ${report.branchName} تعديل تقرير ${report.reportDate}: ${input.reason.trim().slice(0, 120)}`,
       type: 'amendment',
       read: false,
       link: `/reports/${report.reportId}`,
@@ -743,6 +743,24 @@ export async function approvePendingAmendment(
     },
     reason: p.reason || 'اعتماد طلب التعديل من مدير النظام',
   });
+
+  if (report.employeeId && report.employeeId !== actor.uid) {
+    try {
+      const notifId = generateRecordId('ntf');
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        recipientId: report.employeeId,
+        title: `تم اعتماد تعديل تقرير ${report.reportDate}`,
+        message: `اعتمدت الإدارة طلب تعديل تقرير فرع ${report.branchName} ليوم ${report.reportDate}.`,
+        type: 'amendment',
+        read: false,
+        link: `/reports/${report.reportId}`,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // non-blocking
+    }
+  }
 }
 
 export async function rejectPendingAmendment(
@@ -773,6 +791,25 @@ export async function rejectPendingAmendment(
     newValues: { status: 'needs_amendment' },
     reason: rejectionReason.trim() || 'تم رفض طلب التعديل',
   });
+
+  if (report.employeeId && report.employeeId !== actor.uid) {
+    try {
+      const notifId = generateRecordId('ntf');
+      const reasonMsg = rejectionReason.trim().slice(0, 140) || 'يرجى مراجعة التقرير وإعادة التعديل';
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        recipientId: report.employeeId,
+        title: `ملاحظة على تقرير ${report.reportDate}`,
+        message: `أعادت الإدارة تقرير ${report.reportDate} للتعديل: ${reasonMsg}`,
+        type: 'amendment',
+        read: false,
+        link: `/reports/${report.reportId}`,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // non-blocking
+    }
+  }
 }
 
 export async function approveSubmittedReport(
@@ -800,6 +837,24 @@ export async function approveSubmittedReport(
     newValues: { status: 'approved' },
     reason: 'اعتماد التقرير اليومي بعد المراجعة المالية',
   });
+
+  if (report.employeeId && report.employeeId !== actor.uid) {
+    try {
+      const notifId = generateRecordId('ntf');
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        recipientId: report.employeeId,
+        title: `تم اعتماد تقرير ${report.reportDate}`,
+        message: `اعتمدت الإدارة التقرير المالي لفرع ${report.branchName} ليوم ${report.reportDate}.`,
+        type: 'report',
+        read: false,
+        link: `/reports/${report.reportId}`,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // non-blocking
+    }
+  }
 }
 
 export async function deleteDailyReport(

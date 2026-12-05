@@ -51,7 +51,6 @@ export function DailyReports() {
   const [statusFilter, setStatusFilter] = useState<ReportStatus | 'all'>(
     (searchParams.get('status') as ReportStatus) || 'all',
   );
-  const [employeeFilter, setEmployeeFilter] = useState('all');
   const [monthFilter, setMonthFilter] = useState('all');
   const [yearFilter, setYearFilter] = useState('all');
   const [fromDate, setFromDate] = useState('');
@@ -85,12 +84,6 @@ export function DailyReports() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
-  const uniqueEmployees = useMemo(() => {
-    const map = new Map<string, string>();
-    reports.forEach((r) => map.set(r.employeeId, r.employeeName));
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [reports]);
-
   const uniqueYears = useMemo(() => {
     return Array.from(new Set(reports.map((r) => r.reportYear))).sort((a, b) => b - a);
   }, [reports]);
@@ -103,13 +96,12 @@ export function DailyReports() {
       .filter((r) => {
         if (branchFilter !== 'all' && r.branchId !== branchFilter) return false;
         if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-        if (employeeFilter !== 'all' && r.employeeId !== employeeFilter) return false;
         if (yearFilter !== 'all' && String(r.reportYear) !== yearFilter) return false;
         if (monthFilter !== 'all' && r.reportDate.slice(5, 7) !== monthFilter) return false;
         if (fromDate && r.reportDate < fromDate) return false;
         if (toDate && r.reportDate > toDate) return false;
         if (q) {
-          const hay = `${r.reportId} ${r.branchName} ${r.employeeName} ${r.notes} ${r.reportDate}`.toLowerCase();
+          const hay = `${r.reportId} ${r.branchName} ${r.notes} ${r.reportDate}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -133,7 +125,6 @@ export function DailyReports() {
     searchTerm,
     branchFilter,
     statusFilter,
-    employeeFilter,
     yearFilter,
     monthFilter,
     fromDate,
@@ -144,7 +135,7 @@ export function DailyReports() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchTerm, branchFilter, statusFilter, employeeFilter, yearFilter, monthFilter, fromDate, toDate]);
+  }, [searchTerm, branchFilter, statusFilter, yearFilter, monthFilter, fromDate, toDate]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -207,7 +198,6 @@ export function DailyReports() {
     setSearchTerm('');
     setBranchFilter('all');
     setStatusFilter('all');
-    setEmployeeFilter('all');
     setMonthFilter('all');
     setYearFilter('all');
     setFromDate('');
@@ -244,7 +234,7 @@ export function DailyReports() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="بحث برقم التقرير، الفرع، الموظف، أو الملاحظات..."
+              placeholder="بحث برقم التقرير، الفرع، أو الملاحظات..."
               className="w-full rounded-lg border border-[#E6E3DC] bg-white py-2 pl-3 pr-9 text-xs text-[#161513] placeholder:text-[#A8A298] focus:border-[#111111] focus:outline-none"
             />
           </div>
@@ -280,7 +270,7 @@ export function DailyReports() {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {profile?.role === 'admin' && (
             <select
               value={branchFilter}
@@ -295,19 +285,6 @@ export function DailyReports() {
               ))}
             </select>
           )}
-
-          <select
-            value={employeeFilter}
-            onChange={(e) => setEmployeeFilter(e.target.value)}
-            className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-2 text-xs text-[#161513] focus:border-[#111111] focus:outline-none"
-          >
-            <option value="all">كل الموظفين</option>
-            {uniqueEmployees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.name}
-              </option>
-            ))}
-          </select>
 
           <select
             value={statusFilter}
@@ -430,7 +407,7 @@ export function DailyReports() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-[#161513]">{r.branchName}</p>
                       <p className="mt-0.5 font-mono text-xs text-[#6E6A63] tabular-nums">
-                        {r.reportDate} · {r.employeeName}
+                        {r.reportDate}
                       </p>
                     </div>
                     <ReportStatusText status={r.status} />
@@ -496,12 +473,11 @@ export function DailyReports() {
 
         {/* Desktop Table View (md+) */}
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[1180px] text-right text-xs">
+          <table className="w-full min-w-[1120px] text-right text-xs">
             <thead>
               <tr className="border-b border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]">
-                <th className="px-4 py-3 font-semibold">التاريخ / الرقم</th>
+                <th className="px-4 py-3 font-semibold">التاريخ / وقت الإرسال</th>
                 <th className="px-3 py-3 font-semibold">الفرع</th>
-                <th className="px-3 py-3 font-semibold">الحساب</th>
                 <th className="px-3 py-3 font-semibold">الكاش</th>
                 <th className="px-3 py-3 font-semibold">الشبكة</th>
                 <th className="px-3 py-3 font-semibold">إجمالي المبيعات</th>
@@ -519,14 +495,14 @@ export function DailyReports() {
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
-                    <td colSpan={14} className="px-4 py-4">
+                    <td colSpan={13} className="px-4 py-4">
                       <div className="h-4 w-full animate-pulse rounded bg-[#F6F5F2]" />
                     </td>
                   </tr>
                 ))
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="px-4 py-12 text-center text-sm text-[#6E6A63]">
+                  <td colSpan={13} className="px-4 py-12 text-center text-sm text-[#6E6A63]">
                     لا توجد تقارير مطابقة لمعايير البحث والتصفية الحالية.
                   </td>
                 </tr>
@@ -540,15 +516,11 @@ export function DailyReports() {
                   <tr key={r.reportId} className="transition-colors hover:bg-[#F6F5F2]/80">
                     <td className="px-4 py-3">
                       <div className="font-mono font-semibold text-[#161513] tabular-nums">{r.reportDate}</div>
-                      <div className="mt-0.5 max-w-[140px] truncate font-mono text-[10px] text-[#6E6A63]" title={r.reportId}>
-                        {r.reportId}
+                      <div className="mt-0.5 font-mono text-[10px] text-[#6E6A63]">
+                        {formatRiyadhDateTime(r.submittedAt)}
                       </div>
                     </td>
                     <td className="px-3 py-3 font-medium text-[#161513]">{r.branchName}</td>
-                    <td className="px-3 py-3 text-[#6E6A63]">
-                      <div>{r.employeeName}</div>
-                      <div className="mt-0.5 font-mono text-[10px]">{formatRiyadhDateTime(r.submittedAt)}</div>
-                    </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-[#161513]" dir="ltr">
                       {formatSARFromHalalas(r.cashHalalas, false)}
                     </td>

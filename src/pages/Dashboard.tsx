@@ -9,6 +9,7 @@ import {
   FilePlus2,
   Printer,
   RefreshCw,
+  Target,
 } from 'lucide-react';
 import {
   Area,
@@ -30,6 +31,7 @@ import { fetchBranchesForUser } from '../services/branchService';
 import { exportReportsToExcel, printReportsAsPdf } from '../services/exportService';
 import { parseArabicError } from '../services/firestoreError';
 import { fetchReportsForUser } from '../services/reportService';
+import { fetchMonthlyTargets, getMonthProgressInfo } from '../services/targetService';
 import { Branch, DailyReport } from '../types/erizq';
 import {
   computeBranchCashLedger,
@@ -59,8 +61,10 @@ function AdminDashboard() {
   const { notify } = useToast();
 
   const todayIso = getRiyadhTodayIso();
+  const currentMonthIso = getRiyadhMonthIso();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [reports, setReports] = useState<DailyReport[]>([]);
+  const [monthTargets, setMonthTargets] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -77,12 +81,14 @@ function AdminDashboard() {
     if (!profile) return;
     setLoading(true);
     try {
-      const [brList, repList] = await Promise.all([
+      const [brList, repList, targetsMap] = await Promise.all([
         fetchBranchesForUser(profile),
         fetchReportsForUser(profile, { maxResults: 500 }),
+        fetchMonthlyTargets(profile, currentMonthIso),
       ]);
       setBranches(brList);
       setReports(repList);
+      setMonthTargets(targetsMap);
     } catch (err) {
       notify('error', 'تعذر تحميل بيانات لوحة التحكم', parseArabicError(err));
     } finally {
@@ -148,6 +154,32 @@ function AdminDashboard() {
       { totalSales: 0, cash: 0, card: 0, expenses: 0, deposit: 0, netSales: 0 },
     );
   }, [filteredReports]);
+
+  const currentMonthTargetSummary = useMemo(() => {
+    const activeIds = new Set(
+      branches
+        .filter((b) => b.status === 'active' && (selectedBranchId === 'all' || b.branchId === selectedBranchId))
+        .map((b) => b.branchId),
+    );
+    let targetHalalas = 0;
+    Object.entries(monthTargets).forEach(([bId, val]) => {
+      if (activeIds.size === 0 || activeIds.has(bId)) {
+        targetHalalas += val;
+      }
+    });
+    const actualHalalas = reports
+      .filter((r) => r.reportMonth === currentMonthIso && (selectedBranchId === 'all' || r.branchId === selectedBranchId))
+      .reduce((s, r) => s + r.totalSalesHalalas, 0);
+    const pct = targetHalalas > 0 ? (actualHalalas / targetHalalas) * 100 : 0;
+    const progress = getMonthProgressInfo(currentMonthIso);
+    return {
+      targetHalalas,
+      actualHalalas,
+      remainingHalalas: Math.max(0, targetHalalas - actualHalalas),
+      pct,
+      progress,
+    };
+  }, [branches, monthTargets, reports, currentMonthIso, selectedBranchId]);
 
   const dailyTrendData = useMemo(() => {
     const map = new Map<string, { date: string; totalSales: number; cash: number; card: number; netSales: number }>();
@@ -285,6 +317,13 @@ function AdminDashboard() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link
+              to="/monthly-reports"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-white/10 whitespace-nowrap"
+            >
+              <Target className="h-4 w-4 text-[#C6B697]" />
+              <span>الأهداف والإغلاق</span>
+            </Link>
+            <Link
               to="/branches"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#EAE6DF] transition-colors hover:bg-white/10 whitespace-nowrap"
             >
@@ -407,7 +446,7 @@ function AdminDashboard() {
             <div>
               <h2 className="text-base font-bold text-[#111111]">ابدأ بإعداد فروع ERIZQ</h2>
               <p className="mt-1 text-sm text-[#6E6A63]">
-                لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن الموظفون من إرسال تقارير المبيعات
+                لا توجد فروع مضافة في قاعدة البيانات حتى الآن. أضف فروعك الأولى ليتمكن كل فرع من إرسال تقارير المبيعات
                 اليومية.
               </p>
             </div>
@@ -461,22 +500,24 @@ function AdminDashboard() {
           {
             label: 'إجمالي الإيداعات',
             value: formatSARFromHalalas(kpis.deposit),
+            meta: 'مجموع الإيداعات الفعلية',
+            accent: 'text-[#161513]',
+          },
+          {
+            label: 'الرصيد المرحّل للإيداع',
+            value: formatSARFromHalalas(totalCarriedOverBalance),
             meta:
               totalCarriedOverBalance === 0
                 ? 'كامل الأرصدة النقدية مودعة'
-                : `رصيد مرحّل للإيداع: ${formatSARFromHalalas(totalCarriedOverBalance)}`,
+                : totalCarriedOverBalance > 0
+                  ? 'متبقي نقدي مرحّل للإيداع'
+                  : 'إيداع زائد عن المطلوب',
             accent:
               totalCarriedOverBalance > 0
                 ? 'text-[#8F7748]'
                 : totalCarriedOverBalance < 0
                   ? 'text-[#B91C1C]'
-                  : 'text-[#161513]',
-          },
-          {
-            label: 'صافي المبيعات',
-            value: formatSARFromHalalas(kpis.netSales),
-            meta: 'بعد خصم المصروفات',
-            accent: 'text-[#15803D]',
+                  : 'text-[#15803D]',
           },
         ].map((card) => (
           <div
@@ -495,6 +536,75 @@ function AdminDashboard() {
           </div>
         ))}
       </section>
+
+      {/* Current-Month Sales Target Progress Strip */}
+      {!loading && currentMonthTargetSummary.targetHalalas > 0 && (
+        <section className="rounded-xl border border-[#E6E3DC] bg-white p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-[#8F7748]" />
+              <h2 className="text-sm font-bold text-[#161513]">تقدم هدف المبيعات للشهر الحالي</h2>
+              <span className="text-xs text-[#6E6A63]">
+                · متبقي {currentMonthTargetSummary.progress.remainingDays} يوماً
+              </span>
+            </div>
+            <Link
+              to="/monthly-reports"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] hover:underline whitespace-nowrap"
+            >
+              <span>تفاصيل الأهداف والإغلاق الشهري</span>
+              <ArrowUpLeft className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#F6F5F2]">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                currentMonthTargetSummary.pct >= 100
+                  ? 'bg-[#15803D]'
+                  : currentMonthTargetSummary.pct >= currentMonthTargetSummary.progress.expectedPacePct * 0.9
+                    ? 'bg-[#111111]'
+                    : 'bg-[#8F7748]'
+              }`}
+              style={{ width: `${Math.min(100, currentMonthTargetSummary.pct)}%` }}
+            />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-[#6E6A63]">
+              <span>
+                المحقق:{' '}
+                <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
+                  {formatSARFromHalalas(currentMonthTargetSummary.actualHalalas)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                الهدف:{' '}
+                <strong className="font-mono text-[#111111] tabular-nums" dir="ltr">
+                  {formatSARFromHalalas(currentMonthTargetSummary.targetHalalas)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {currentMonthTargetSummary.remainingHalalas > 0 ? (
+                  <>
+                    المتبقي:{' '}
+                    <strong className="font-mono text-[#8F7748] tabular-nums" dir="ltr">
+                      {formatSARFromHalalas(currentMonthTargetSummary.remainingHalalas)}
+                    </strong>
+                  </>
+                ) : (
+                  <strong className="text-[#15803D]">تم تحقيق الهدف الشهري</strong>
+                )}
+              </span>
+            </div>
+            <span className="font-mono text-sm font-bold text-[#111111] tabular-nums">
+              {currentMonthTargetSummary.pct.toFixed(1)}%
+            </span>
+          </div>
+        </section>
+      )}
 
       {/* Pending Amendments Banner */}
       {pendingApprovalReports.length > 0 && (
@@ -706,7 +816,6 @@ function AdminDashboard() {
                     <th className="py-2.5 font-semibold">الفرع</th>
                     <th className="py-2.5 font-semibold">الحالة</th>
                     <th className="py-2.5 font-semibold">وقت الإرسال</th>
-                    <th className="py-2.5 font-semibold">الموظف</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6E3DC]">
@@ -729,9 +838,6 @@ function AdminDashboard() {
                       </td>
                       <td className="py-3 font-mono text-[#6E6A63] tabular-nums">
                         {row.report ? formatRiyadhTimeOnly(row.report.submittedAt) : '—'}
-                      </td>
-                      <td className="py-3 text-[#6E6A63]">
-                        {row.report?.employeeName || row.branch.managerName || '—'}
                       </td>
                     </tr>
                   ))}

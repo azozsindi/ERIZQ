@@ -320,7 +320,7 @@ export function ReportDetail() {
             <ReportStatusText status={report.status} />
           </div>
           <p className="mt-1 font-mono text-xs text-[#6E6A63]">
-            {report.reportId} · أُرسل بواسطة {report.employeeName} · {formatRiyadhDateTime(report.submittedAt)}
+            {report.reportId} · {formatRiyadhDateTime(report.submittedAt)}
           </p>
         </div>
 

@@ -4,9 +4,11 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  Unsubscribe,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -104,6 +106,37 @@ export async function fetchNotificationsForUser(profile: UserProfile): Promise<A
   }
 }
 
+export function subscribeToNotificationsForUser(
+  profile: UserProfile,
+  onUpdate: (items: AppNotification[]) => void,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const path = 'notifications';
+  const targetRecipient = profile.role === 'admin' ? 'admins' : profile.uid;
+  const q = query(
+    collection(db, path),
+    where('recipientId', '==', targetRecipient),
+    limit(50),
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as AppNotification)
+        .sort((a, b) => {
+          const ta = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const tb = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+      onUpdate(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    },
+  );
+}
+
 export async function markNotificationRead(notificationId: string): Promise<void> {
   const path = `notifications/${notificationId}`;
   try {
@@ -111,4 +144,12 @@ export async function markNotificationRead(notificationId: string): Promise<void
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function markAllNotificationsRead(items: AppNotification[]): Promise<void> {
+  const unread = items.filter((n) => !n.read);
+  if (unread.length === 0) return;
+  await Promise.allSettled(
+    unread.map((n) => updateDoc(doc(db, 'notifications', n.notificationId), { read: true })),
+  );
 }

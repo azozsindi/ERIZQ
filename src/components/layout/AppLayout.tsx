@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
+  BellRing,
   Building2,
   CalendarRange,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   FilePlus2,
@@ -17,13 +19,31 @@ import {
   MoreHorizontal,
   Settings,
   Shield,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import { useAuth } from '../../contexts/AuthContext';
-import { fetchNotificationsForUser, markNotificationRead } from '../../services/settingsService';
+import { useToast } from '../../contexts/ToastContext';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeToNotificationsForUser,
+} from '../../services/settingsService';
 import { AppNotification, UserRole } from '../../types/erizq';
 import { formatArabicDate, formatRiyadhDateTime, getRiyadhTodayIso, ROLE_LABELS } from '../../utils/finance';
+import {
+  DeviceNotificationPermission,
+  getDeviceNotificationPermission,
+  installAudioUnlockListeners,
+  isNotificationSoundEnabled,
+  playNotificationSound,
+  requestDeviceNotificationPermission,
+  setNotificationSoundEnabled,
+  showDeviceNotification,
+} from '../../utils/notificationSound';
 
 interface NavItem {
   to: string;
@@ -72,6 +92,7 @@ const BRANCH_ROUTE_TITLES: Record<string, string> = {
 
 export function AppLayout() {
   const { profile, assignedBranch, logout } = useAuth();
+  const { notify } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -79,6 +100,23 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isNotificationSoundEnabled());
+  const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>(() =>
+    getDeviceNotificationPermission(),
+  );
+  const [bellRinging, setBellRinging] = useState(false);
+
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const hasInitialSnapshotRef = useRef(false);
+  const soundEnabledRef = useRef(soundEnabled);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    installAudioUnlockListeners();
+  }, []);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -87,14 +125,51 @@ export function AppLayout() {
 
   useEffect(() => {
     if (!profile) return;
-    let active = true;
-    fetchNotificationsForUser(profile).then((list) => {
-      if (active) setNotifications(list);
+    hasInitialSnapshotRef.current = false;
+    seenNotifIdsRef.current = new Set();
+
+    const unsubscribe = subscribeToNotificationsForUser(profile, (list) => {
+      setNotifications(list);
+
+      if (!hasInitialSnapshotRef.current) {
+        hasInitialSnapshotRef.current = true;
+        list.forEach((n) => seenNotifIdsRef.current.add(n.notificationId));
+        return;
+      }
+
+      const newlyArrived = list.filter(
+        (n) => !seenNotifIdsRef.current.has(n.notificationId) && !n.read,
+      );
+      list.forEach((n) => seenNotifIdsRef.current.add(n.notificationId));
+
+      if (newlyArrived.length > 0) {
+        const latest = newlyArrived[0];
+        if (soundEnabledRef.current) {
+          void playNotificationSound(latest.type);
+        }
+        setBellRinging(true);
+        setTimeout(() => setBellRinging(false), 2400);
+
+        notify(
+          latest.type === 'amendment' || latest.type === 'missing' ? 'warning' : 'info',
+          latest.title,
+          latest.message,
+        );
+
+        void showDeviceNotification(
+          latest.title,
+          latest.message,
+          latest.link,
+          latest.notificationId,
+        );
+      }
     });
+
     return () => {
-      active = false;
+      unsubscribe();
     };
-  }, [profile, location.pathname]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid, profile?.role]);
 
   if (!profile) return null;
 
@@ -103,6 +178,39 @@ export function AppLayout() {
 
   const baseRoute = `/${location.pathname.split('/')[1] || 'dashboard'}`;
   const isReportDetail = location.pathname.startsWith('/reports/') && location.pathname !== '/reports';
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setNotificationSoundEnabled(next);
+    if (next) {
+      void playNotificationSound('report');
+      notify('success', 'تم تفعيل صوت الإشعارات والتنبيهات');
+    } else {
+      notify('info', 'تم كتم صوت الإشعارات');
+    }
+  };
+
+  const handleTestSound = () => {
+    void playNotificationSound('report');
+  };
+
+  const handleEnableDeviceNotifications = async () => {
+    const perm = await requestDeviceNotificationPermission();
+    setDevicePermission(perm);
+    if (perm === 'granted') {
+      void playNotificationSound('system');
+      notify('success', 'تم تفعيل إشعارات الجهاز بنجاح');
+      void showDeviceNotification(
+        'إشعارات عماد رزق مفعّلة',
+        'ستصلك تنبيهات فورية مع الصوت عند وصول أي تقرير أو تنبيه من الفروع.',
+        '/dashboard',
+        'erizq-test-notif',
+      );
+    } else if (perm === 'denied') {
+      notify('warning', 'إشعارات الجهاز محظورة من المتصفح', 'يمكنك تفعيلها من إعدادات الموقع في المتصفح، بينما يستمر الصوت داخل التطبيق.');
+    }
+  };
 
   const handleMarkRead = async (item: AppNotification) => {
     if (!item.read) {
@@ -119,6 +227,15 @@ export function AppLayout() {
     if (item.link) navigate(item.link);
   };
 
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead(notifications);
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch {
+      // ignore
+    }
+  };
+
   const handleLogout = async () => {
     await logout();
     navigate(isAdmin ? '/login' : '/branch', { replace: true });
@@ -132,7 +249,11 @@ export function AppLayout() {
         aria-label="الإشعارات"
         className={buttonClass}
       >
-        <Bell className="h-[18px] w-[18px]" />
+        {bellRinging ? (
+          <BellRing className="h-[18px] w-[18px] text-[#8F7748] animate-bounce" />
+        ) : (
+          <Bell className="h-[18px] w-[18px]" />
+        )}
         {unreadCount > 0 && (
           <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#B91C1C] px-1 font-mono text-[10px] font-semibold text-white">
             {unreadCount}
@@ -148,11 +269,68 @@ export function AppLayout() {
             onClick={() => setNotifOpen(false)}
             className="fixed inset-0 z-30 cursor-default"
           />
-          <div className="absolute left-0 top-12 z-40 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[#E6E3DC] bg-white shadow-xl">
+          <div className="absolute left-0 top-12 z-40 w-[340px] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[#E6E3DC] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E6E3DC] px-4 py-3">
-              <span className="text-xs font-bold text-[#161513]">الإشعارات والتنبيهات</span>
-              <span className="text-[11px] text-[#6E6A63]">{unreadCount} غير مقروء</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[#161513]">الإشعارات والتنبيهات</span>
+                <span className="text-[11px] text-[#6E6A63]">· {unreadCount} غير مقروء</span>
+              </div>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleMarkAllRead()}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8F7748] hover:underline whitespace-nowrap"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>قراءة الكل</span>
+                </button>
+              )}
             </div>
+
+            {/* Sound & Device Alert Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E3DC] bg-[#FAF8F4] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    soundEnabled
+                      ? 'border-[#DFD8CA] bg-white text-[#111111]'
+                      : 'border-[#E6E3DC] bg-[#F6F5F2] text-[#6E6A63]'
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5 text-[#8F7748]" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5 text-[#6E6A63]" />
+                  )}
+                  <span>{soundEnabled ? 'الصوت مفعّل' : 'الصوت مكتوم'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTestSound}
+                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#6E6A63] hover:bg-white hover:text-[#111111] whitespace-nowrap"
+                >
+                  تجربة الصوت
+                </button>
+              </div>
+
+              {devicePermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void handleEnableDeviceNotifications()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-[#EAE6DF] hover:bg-[#262421] whitespace-nowrap"
+                >
+                  <BellRing className="h-3 w-3 text-[#C6B697]" />
+                  <span>إشعارات الجهاز</span>
+                </button>
+              )}
+              {devicePermission === 'granted' && (
+                <span className="text-[10px] font-medium text-[#15803D]">إشعارات الجهاز مفعّلة</span>
+              )}
+            </div>
+
             <div className="max-h-80 divide-y divide-[#E6E3DC] overflow-y-auto">
               {notifications.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-[#6E6A63]">
@@ -245,6 +423,8 @@ export function AppLayout() {
                   <span>تقرير اليوم</span>
                 </Link>
               )}
+
+              <PWAInstallButton variant="header" />
 
               {renderNotificationsControl(
                 'relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DFD8CA] bg-white text-[#161513] transition-colors hover:bg-[#FAF7F0]',
@@ -400,15 +580,16 @@ export function AppLayout() {
       </nav>
 
       {/* Admin Identity Footer */}
-      <div className="border-t border-white/10 p-3 pb-safe">
+      <div className="space-y-2 border-t border-white/10 p-3 pb-safe">
         {(!collapsed || isMobile) && (
-          <div className="mb-2.5 rounded-xl bg-white/5 px-3 py-2.5">
+          <div className="rounded-xl bg-white/5 px-3 py-2.5">
             <p className="truncate text-xs font-semibold text-[#EAE6DF]">{profile.fullName}</p>
             <p className="mt-0.5 truncate text-[11px] text-[#A8A298]">
               {ROLE_LABELS[profile.role]} · الإدارة العامة
             </p>
           </div>
         )}
+        <PWAInstallButton variant="sidebar" collapsed={collapsed && !isMobile} />
         <button
           type="button"
           onClick={handleLogout}

@@ -16,6 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { PWAInstallButton } from '../components/common/PWAInstallButton';
 import { useAuth } from '../contexts/AuthContext';
 
 interface LoginProps {
@@ -136,7 +137,7 @@ export function Login({ portal = 'default' }: LoginProps) {
               }`}
             >
               {isBranchPortal
-                ? 'واجهة مبسطة وسريعة لموظفي الفروع لإدخال الكاش والشبكة والمصروفات والإيداعات يومياً ومتابعة سجل تقارير الفرع فقط.'
+                ? 'واجهة مبسطة وسريعة للفروع لإدخال الكاش والشبكة والمصروفات والإيداعات يومياً ومتابعة سجل تقارير الفرع فقط.'
                 : 'منصة تنفيذية لمتابعة أداء كافة الفروع لحظياً، ورصد التقارير المفقودة وفوارق الإيداع، وتصدير التقارير الرسمية.'}
             </p>
           </div>
@@ -345,7 +346,8 @@ export function Login({ portal = 'default' }: LoginProps) {
             </button>
           </form>
 
-          <div className="mt-6 border-t border-[#E6E3DC] pt-5">
+          <div className="mt-6 flex flex-col items-center gap-3 border-t border-[#E6E3DC] pt-5">
+            <PWAInstallButton variant="login" />
             <p className="text-center text-xs leading-relaxed text-[#6E6A63]">
               يتم توجيهك تلقائياً إلى واجهة الإدارة أو بوابة الفرع حسب صلاحية حسابك المسجلة.
             </p>

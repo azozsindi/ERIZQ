@@ -306,8 +306,8 @@ export function generateRecordId(prefix: string): string {
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'المدير',
-  branch: 'موظف الفرع',
-  employee: 'الموظف',
+  branch: 'الفرع',
+  employee: 'الفرع',
 };
 
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
@@ -328,11 +328,11 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   branch_updated: 'تحديث بيانات فرع',
   branch_deleted: 'حذف فرع',
   branch_status_changed: 'تغيير حالة فرع',
-  employee_created: 'إضافة حساب موظف',
-  employee_updated: 'تحديث بيانات موظف',
-  employee_deleted: 'حذف حساب مستخدم',
-  employee_status_changed: 'تغيير حالة حساب موظف',
-  role_changed: 'تغيير صلاحيات مستخدم',
+  employee_created: 'إنشاء حساب فرع',
+  employee_updated: 'تحديث بيانات دخول فرع',
+  employee_deleted: 'حذف حساب دخول فرع',
+  employee_status_changed: 'تغيير حالة حساب فرع',
+  role_changed: 'تغيير صلاحيات حساب',
   settings_updated: 'تحديث إعدادات النظام',
 };
 
