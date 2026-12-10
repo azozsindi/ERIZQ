@@ -1,7 +1,8 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { Request, Response } from 'express';
 
-const MODEL_NAME = 'gemini-4-hydrogen';
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 const MAX_MESSAGE_CHARS = 2_000;
 const MAX_HISTORY_TURNS = 16;
 const MAX_HISTORY_TEXT_CHARS = 4_000;
@@ -85,9 +86,40 @@ function buildSystemInstruction(
   ].join('\n');
 }
 
+function getErrorStatusCode(err: unknown): number | undefined {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === 'number') return status;
+  }
+  return undefined;
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const status = getErrorStatusCode(err);
+  if (status === 503 || status === 500 || status === 502 || status === 504 || status === 429) {
+    return true;
+  }
+  const upper = (err instanceof Error ? err.message : String(err ?? '')).toUpperCase();
+  return (
+    upper.includes('503') ||
+    upper.includes('UNAVAILABLE') ||
+    upper.includes('HIGH DEMAND') ||
+    upper.includes('OVERLOADED') ||
+    upper.includes('INTERNAL') ||
+    upper.includes('DEADLINE_EXCEEDED') ||
+    upper.includes('ECONNRESET') ||
+    upper.includes('ETIMEDOUT')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function mapGeminiError(err: unknown, lang: AnalystLang): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err ?? '');
   const upper = raw.toUpperCase();
+  const status = getErrorStatusCode(err);
   const isEn = lang === 'en';
 
   if (raw === 'MISSING_GEMINI_API_KEY') {
@@ -99,6 +131,8 @@ function mapGeminiError(err: unknown, lang: AnalystLang): { status: number; mess
     };
   }
   if (
+    status === 401 ||
+    status === 403 ||
     upper.includes('API_KEY_INVALID') ||
     upper.includes('PERMISSION_DENIED') ||
     upper.includes('403') ||
@@ -111,7 +145,12 @@ function mapGeminiError(err: unknown, lang: AnalystLang): { status: number; mess
         : 'تعذر التحقق من صلاحية مفتاح خدمة التحليل الذكي. يرجى مراجعة الإعدادات في لوحة Settings > Secrets.',
     };
   }
-  if (upper.includes('RESOURCE_EXHAUSTED') || upper.includes('429') || upper.includes('QUOTA')) {
+  if (
+    status === 429 ||
+    upper.includes('RESOURCE_EXHAUSTED') ||
+    upper.includes('429') ||
+    upper.includes('QUOTA')
+  ) {
     return {
       status: 429,
       message: isEn
@@ -119,7 +158,21 @@ function mapGeminiError(err: unknown, lang: AnalystLang): { status: number; mess
         : 'تم الوصول مؤقتاً إلى الحد المسموح من طلبات التحليل الذكي. يرجى المحاولة بعد قليل أو مراجعة الحصة في Settings > Secrets.',
     };
   }
-  if (upper.includes('NOT_FOUND') || upper.includes('404')) {
+  if (
+    status === 503 ||
+    upper.includes('503') ||
+    upper.includes('UNAVAILABLE') ||
+    upper.includes('HIGH DEMAND') ||
+    upper.includes('OVERLOADED')
+  ) {
+    return {
+      status: 503,
+      message: isEn
+        ? 'The analysis engine is experiencing temporary high demand. Please retry in a few seconds.'
+        : 'تشهد خدمة التحليل الذكي ضغطاً مؤقتاً حالياً. يرجى إعادة المحاولة بعد ثوانٍ قليلة.',
+    };
+  }
+  if (status === 404 || upper.includes('NOT_FOUND') || upper.includes('404')) {
     return {
       status: 502,
       message: isEn
@@ -220,47 +273,75 @@ export async function handleReportAnalystChat(req: Request, res: Response): Prom
     clientClosed = true;
   });
 
-  try {
-    const stream = await ai.models.generateContentStream({
-      model: MODEL_NAME,
-      contents,
-      config: {
-        systemInstruction,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.MEDIUM,
-        },
-      },
-    });
+  const attempts: Array<{ model: string; useThinking: boolean; delayBeforeMs: number }> = [
+    { model: PRIMARY_MODEL, useThinking: true, delayBeforeMs: 0 },
+    { model: PRIMARY_MODEL, useThinking: true, delayBeforeMs: 700 },
+    { model: FALLBACK_MODEL, useThinking: false, delayBeforeMs: 300 },
+    { model: FALLBACK_MODEL, useThinking: false, delayBeforeMs: 900 },
+  ];
 
-    let emittedAny = false;
-    for await (const chunk of stream) {
+  let emittedAny = false;
+  let lastError: unknown = null;
+
+  for (const attempt of attempts) {
+    if (clientClosed) break;
+    if (attempt.delayBeforeMs > 0) {
+      await sleep(attempt.delayBeforeMs);
       if (clientClosed) break;
-      const text = chunk.text;
-      if (text) {
-        emittedAny = true;
-        writeSse({ type: 'delta', text });
-      }
     }
 
-    if (!clientClosed) {
-      if (!emittedAny) {
-        writeSse({
-          type: 'error',
-          message:
-            lang === 'en'
-              ? 'Report Analyst could not generate an answer. Please rephrase and try again.'
-              : 'لم يتمكن موظف التحليل من توليد إجابة لهذا السؤال. يرجى إعادة صياغته والمحاولة مجدداً.',
-        });
-      } else {
-        writeSse({ type: 'done' });
+    try {
+      const stream = await ai.models.generateContentStream({
+        model: attempt.model,
+        contents,
+        config: attempt.useThinking
+          ? {
+              systemInstruction,
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.MEDIUM,
+              },
+            }
+          : {
+              systemInstruction,
+            },
+      });
+
+      for await (const chunk of stream) {
+        if (clientClosed) break;
+        const text = chunk.text;
+        if (text) {
+          emittedAny = true;
+          writeSse({ type: 'delta', text });
+        }
+      }
+
+      if (emittedAny || clientClosed) {
+        lastError = null;
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+      if (emittedAny || !isTransientGeminiError(err)) {
+        break;
       }
     }
-    res.end();
-  } catch (err) {
-    const mapped = mapGeminiError(err, lang);
-    if (!clientClosed) {
-      writeSse({ type: 'error', message: mapped.message });
-    }
-    res.end();
   }
+
+  if (!clientClosed) {
+    if (lastError) {
+      const mapped = mapGeminiError(lastError, lang);
+      writeSse({ type: 'error', message: mapped.message });
+    } else if (!emittedAny) {
+      writeSse({
+        type: 'error',
+        message:
+          lang === 'en'
+            ? 'Report Analyst could not generate an answer. Please rephrase and try again.'
+            : 'لم يتمكن موظف التحليل من توليد إجابة لهذا السؤال. يرجى إعادة صياغته والمحاولة مجدداً.',
+      });
+    } else {
+      writeSse({ type: 'done' });
+    }
+  }
+  res.end();
 }
