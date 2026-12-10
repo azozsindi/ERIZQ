@@ -478,6 +478,13 @@ export async function branchEditReport(
   input: AmendReportInput,
   actor: UserProfile,
 ): Promise<void> {
+  if (actor.role !== 'admin' && report.status === 'approved') {
+    throw new Error('لا يمكن للفرع تعديل التقرير بعد اعتماده من الإدارة. التعديل متاح للإدارة فقط.');
+  }
+  if (actor.role !== 'admin' && report.status !== 'submitted' && report.status !== 'needs_amendment') {
+    throw new Error('لا يمكن تعديل هذا التقرير في حالته الحالية.');
+  }
+
   const reasonText = input.reason.trim() || 'تعديل بيانات التقرير اليومي من قِبل الفرع';
 
   let validated: ServerValidationResponse;
@@ -595,6 +602,9 @@ export async function requestReportAmendment(
   input: AmendReportInput,
   actor: UserProfile,
 ): Promise<void> {
+  if (actor.role !== 'admin' && report.status === 'approved') {
+    throw new Error('لا يمكن للفرع تعديل التقرير بعد اعتماده من الإدارة. التعديل متاح للإدارة فقط.');
+  }
   if (!input.reason.trim()) {
     throw new Error('يجب توضيح سبب طلب التعديل.');
   }

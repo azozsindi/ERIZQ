@@ -413,9 +413,9 @@ service cloud.firestore {
         );
 
       // Action-based Update:
-      // 1) Admin direct amendment, approval/rejection, or branch sync
+      // 1) Admin direct amendment, approval/rejection, or branch sync (including approved reports)
       // 2) Active branch/employee user editing their own branch's unapproved report directly
-      // 3) Active branch/employee user requesting an amendment on an already-approved report
+      // Note: Once status == 'approved', only Admin can edit the report.
       allow update: if isVerified() &&
         isValidId(reportId) &&
         isValidDailyReport(incoming(), reportId) &&
@@ -449,16 +449,6 @@ service cloud.firestore {
               'totalSales', 'netSales', 'depositDifference',
               'notes', 'status', 'amendmentVersion', 'amendmentReason', 'updatedAt'
             ])
-          ) ||
-          // Action 3: Branch/employee user requesting amendment on an already-approved report
-          (
-            isActiveBranchUser(existing().branchId) &&
-            existing().status == 'approved' &&
-            incoming().status == 'pending_approval' &&
-            incoming().pendingAmendment != null &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'amendmentReason', 'pendingAmendment', 'updatedAt'
-            ])
           )
         );
 
@@ -475,7 +465,7 @@ service cloud.firestore {
         isValidAuditLog(incoming(), auditId) &&
         incoming().timestamp == request.time && (
           isAdmin() ||
-          (hasActiveUserProfile() && incoming().action in ['report_created', 'report_amended', 'amendment_requested'])
+          (hasActiveUserProfile() && incoming().action in ['report_created', 'report_amended'])
         );
 
       allow update: if false;

@@ -16,6 +16,178 @@ function tx(lang: AppLanguage, ar: string, en: string): string {
   return lang === 'en' ? en : ar;
 }
 
+const EXPORT_PHRASE_PAIRS: Array<[string, string]> = [
+  ['ملخص لوحة التحكم — تقارير المبيعات اليومية', 'Dashboard Summary — Daily Sales Reports'],
+  ['سجل التقارير اليومية — ERIZQ', 'Daily Reports Log — ERIZQ'],
+  ['تقرير المبيعات اليومية - ERIZQ', 'Daily Sales Report - ERIZQ'],
+  ['التقرير المالي الشهري — ', 'Monthly Financial Report — '],
+  ['تقرير مبيعات ', 'Sales Report: '],
+  ['كافة الفترات', 'All Periods'],
+  ['جميع الفترات', 'All Periods'],
+  ['جميع الفروع', 'All Branches'],
+  ['فرع محدد', 'Selected Branch'],
+  ['ربع سنوي', 'Quarterly'],
+  ['شهري', 'Monthly'],
+  ['الربع الأول', 'Q1'],
+  ['الربع الثاني', 'Q2'],
+  ['الربع الثالث', 'Q3'],
+  ['الربع الرابع', 'Q4'],
+  ['يناير', 'January'],
+  ['فبراير', 'February'],
+  ['مارس', 'March'],
+  ['أبريل', 'April'],
+  ['مايو', 'May'],
+  ['يونيو', 'June'],
+  ['يوليو', 'July'],
+  ['أغسطس', 'August'],
+  ['سبتمبر', 'September'],
+  ['أكتوبر', 'October'],
+  ['نوفمبر', 'November'],
+  ['ديسمبر', 'December'],
+  ['البداية', 'Start'],
+  ['اليوم', 'Today'],
+  [' إلى ', ' to '],
+];
+
+function localizeExportText(text: string, targetLang: AppLanguage): string {
+  if (!text) return text;
+  let result = text;
+  for (const [ar, en] of EXPORT_PHRASE_PAIRS) {
+    const from = targetLang === 'en' ? ar : en;
+    const to = targetLang === 'en' ? en : ar;
+    if (result.includes(from)) {
+      result = result.split(from).join(to);
+    }
+  }
+  return result;
+}
+
+function renderPrintLangSwitcherHtml(lang: AppLanguage): string {
+  const activeStyle =
+    'cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:7px;padding:5px 11px;font-family:inherit;font-size:11px;font-weight:700;';
+  const inactiveStyle =
+    'cursor:pointer;background:transparent;color:#EAE6DF;border:none;border-radius:7px;padding:5px 11px;font-family:inherit;font-size:11px;font-weight:600;opacity:0.85;';
+  return `
+    <div style="display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,0.08);border:1px solid rgba(198,182,151,0.35);border-radius:9px;padding:2px;" title="${tx(lang, 'تغيير لغة الطباعة', 'Switch Print Language')}">
+      <button id="erizq-print-lang-ar" type="button" style="${lang === 'ar' ? activeStyle : inactiveStyle}">العربية</button>
+      <button id="erizq-print-lang-en" type="button" style="${lang === 'en' ? activeStyle : inactiveStyle}">English</button>
+    </div>
+  `;
+}
+
+/**
+ * Displays a compact ERIZQ-branded modal asking the user to pick Arabic (RTL) or English (LTR)
+ * before printing or exporting any report.
+ */
+export function chooseExportLanguage(actionLabel: {
+  ar: string;
+  en: string;
+}): Promise<AppLanguage | null> {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('erizq-lang-picker-overlay');
+    if (existing) existing.remove();
+
+    const uiLang = getCurrentLanguage();
+    const isUiEn = uiLang === 'en';
+    const fontFamily = isUiEn
+      ? "'Plus Jakarta Sans','IBM Plex Sans Arabic',Arial,sans-serif"
+      : "'IBM Plex Sans Arabic',Arial,sans-serif";
+
+    const overlay = document.createElement('div');
+    overlay.id = 'erizq-lang-picker-overlay';
+    overlay.dir = isUiEn ? 'ltr' : 'rtl';
+    overlay.style.cssText = `position:fixed;inset:0;z-index:10000;background:rgba(17,17,17,0.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:${fontFamily};`;
+
+    const badgeStyle =
+      'font-size:10px;font-weight:700;color:#8F7748;background:#FAF7F0;border:1px solid #DFD8CA;border-radius:6px;padding:2px 7px;';
+
+    overlay.innerHTML = `
+      <div role="dialog" aria-modal="true" style="width:100%;max-width:420px;background:#FFFFFF;border-radius:18px;border:1px solid #E6E3DC;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.32);">
+        <div style="background:#111111;color:#EAE6DF;padding:18px 20px;border-bottom:3px solid #C6B697;">
+          <div style="font-size:11px;font-weight:700;color:#C6B697;letter-spacing:0.03em;">EMAD RIZQ · ${escapeHtml(isUiEn ? actionLabel.en : actionLabel.ar)}</div>
+          <div style="font-size:16px;font-weight:700;margin-top:4px;color:#EAE6DF;">
+            ${isUiEn ? 'Choose Document Language' : 'اختر لغة التقرير'}
+          </div>
+          <div style="font-size:11.5px;color:#BDB7AC;margin-top:3px;">
+            ${isUiEn ? 'Select the language for this printout or exported file.' : 'حدد اللغة المطلوبة للطباعة أو التصدير (عربي أو إنجليزي).'}
+          </div>
+        </div>
+
+        <div style="padding:18px 20px;display:flex;flex-direction:column;gap:10px;">
+          <button id="erizq-pick-ar" type="button" style="cursor:pointer;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:12px;border:1.5px solid ${uiLang === 'ar' ? '#C6B697' : '#E6E3DC'};background:${uiLang === 'ar' ? '#FAF8F3' : '#FFFFFF'};text-align:${isUiEn ? 'left' : 'right'};font-family:inherit;transition:background 0.15s,border-color 0.15s;">
+            <div>
+              <div style="font-size:14px;font-weight:700;color:#111111;">العربية (Arabic)</div>
+              <div style="font-size:11px;color:#6E6A63;margin-top:2px;">${isUiEn ? 'Arabic headers & RTL layout' : 'تقرير باللغة العربية · تنسيق من اليمين لليسار (RTL)'}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              ${uiLang === 'ar' ? `<span style="${badgeStyle}">${isUiEn ? 'Current' : 'الحالية'}</span>` : ''}
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#111111;background:#EFECE6;border-radius:7px;padding:4px 8px;">AR</span>
+            </div>
+          </button>
+
+          <button id="erizq-pick-en" type="button" style="cursor:pointer;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:12px;border:1.5px solid ${uiLang === 'en' ? '#C6B697' : '#E6E3DC'};background:${uiLang === 'en' ? '#FAF8F3' : '#FFFFFF'};text-align:${isUiEn ? 'left' : 'right'};font-family:inherit;transition:background 0.15s,border-color 0.15s;">
+            <div>
+              <div style="font-size:14px;font-weight:700;color:#111111;">English (الإنجليزية)</div>
+              <div style="font-size:11px;color:#6E6A63;margin-top:2px;">${isUiEn ? 'English headers & LTR layout' : 'تقرير باللغة الإنجليزية · تنسيق من اليسار لليمين (LTR)'}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              ${uiLang === 'en' ? `<span style="${badgeStyle}">${isUiEn ? 'Current' : 'الحالية'}</span>` : ''}
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#111111;background:#EFECE6;border-radius:7px;padding:4px 8px;">EN</span>
+            </div>
+          </button>
+        </div>
+
+        <div style="padding:12px 20px 16px;border-top:1px solid #F0EDE6;display:flex;justify-content:flex-end;">
+          <button id="erizq-pick-cancel" type="button" style="cursor:pointer;background:transparent;color:#6E6A63;border:1px solid #E6E3DC;border-radius:9px;padding:7px 16px;font-family:inherit;font-size:12px;font-weight:600;">
+            ${isUiEn ? 'Cancel' : 'إغلاق'}
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    let settled = false;
+    const finish = (choice: AppLanguage | null) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('keydown', onKeyDown);
+      overlay.remove();
+      resolve(choice);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') finish(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    const arBtn = overlay.querySelector<HTMLButtonElement>('#erizq-pick-ar');
+    const enBtn = overlay.querySelector<HTMLButtonElement>('#erizq-pick-en');
+    const cancelBtn = overlay.querySelector<HTMLButtonElement>('#erizq-pick-cancel');
+
+    const attachHover = (btn: HTMLButtonElement | null, isDefault: boolean) => {
+      if (!btn) return;
+      btn.addEventListener('mouseenter', () => {
+        btn.style.borderColor = '#8F7748';
+        btn.style.background = '#FAF7F0';
+      });
+      btn.addEventListener('mouseleave', () => {
+        btn.style.borderColor = isDefault ? '#C6B697' : '#E6E3DC';
+        btn.style.background = isDefault ? '#FAF8F3' : '#FFFFFF';
+      });
+    };
+    attachHover(arBtn, uiLang === 'ar');
+    attachHover(enBtn, uiLang === 'en');
+
+    arBtn?.addEventListener('click', () => finish('ar'));
+    enBtn?.addEventListener('click', () => finish('en'));
+    cancelBtn?.addEventListener('click', () => finish(null));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) finish(null);
+    });
+  });
+}
+
 const FALLBACK_CDN_LOGO =
   'https://cdn.salla.sa/cdn-cgi/image/fit=scale-down,width=400,height=400,onerror=redirect,format=auto/ydDWPq/22qSW3WyUW9SjxPMYxPERDQSpJg5LephWwcf4Lmp.png';
 
@@ -144,34 +316,64 @@ function buildExportPayloadRows(ctx: ExportContext) {
   });
 }
 
-export async function exportReportsToExcel(ctx: ExportContext): Promise<void> {
+export async function exportReportsToExcel(
+  ctx: ExportContext,
+  forcedLang?: AppLanguage,
+): Promise<boolean> {
+  const lang =
+    forcedLang ??
+    (await chooseExportLanguage({
+      ar: 'تصدير ملف Excel (.xlsx)',
+      en: 'Export Excel (.xlsx)',
+    }));
+  if (!lang) return false;
+
+  const localizedCtx: ExportContext = {
+    ...ctx,
+    title: localizeExportText(ctx.title, lang),
+    dateRangeLabel: localizeExportText(ctx.dateRangeLabel, lang),
+    branchLabel: localizeExportText(ctx.branchLabel, lang),
+  };
+
+  const suffix = lang.toUpperCase();
   try {
     const blob = await apiPostBlob('/api/exports/excel', {
-      title: ctx.title,
-      dateRangeLabel: ctx.dateRangeLabel,
-      branchLabel: ctx.branchLabel,
-      reports: buildExportPayloadRows(ctx),
+      title: localizedCtx.title,
+      dateRangeLabel: localizedCtx.dateRangeLabel,
+      branchLabel: localizedCtx.branchLabel,
+      reports: buildExportPayloadRows(localizedCtx),
+      lang,
     });
-    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.xlsx`);
+    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}-${suffix}.xlsx`);
   } catch {
-    triggerDownload(buildCsvBlob(ctx), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+    triggerDownload(buildCsvBlob(localizedCtx, lang), `ERIZQ-Sales-${getRiyadhTodayIso()}-${suffix}.csv`);
   }
+  return true;
 }
 
-export async function exportReportsToCsv(ctx: ExportContext): Promise<void> {
-  const lang = getCurrentLanguage();
-  if (lang === 'en') {
-    triggerDownload(buildCsvBlob(ctx, 'en'), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
-    return;
-  }
+export async function exportReportsToCsv(
+  ctx: ExportContext,
+  forcedLang?: AppLanguage,
+): Promise<boolean> {
+  const lang =
+    forcedLang ??
+    (await chooseExportLanguage({
+      ar: 'تصدير ملف CSV',
+      en: 'Export CSV',
+    }));
+  if (!lang) return false;
+
+  const suffix = lang.toUpperCase();
   try {
     const blob = await apiPostBlob('/api/exports/csv', {
       reports: buildExportPayloadRows(ctx),
+      lang,
     });
-    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+    triggerDownload(blob, `ERIZQ-Sales-${getRiyadhTodayIso()}-${suffix}.csv`);
   } catch {
-    triggerDownload(buildCsvBlob(ctx, lang), `ERIZQ-Sales-${getRiyadhTodayIso()}.csv`);
+    triggerDownload(buildCsvBlob(ctx, lang), `ERIZQ-Sales-${getRiyadhTodayIso()}-${suffix}.csv`);
   }
+  return true;
 }
 
 function escapeHtml(text: string): string {
@@ -557,10 +759,20 @@ function saveCanvasAsPdf(canvas: HTMLCanvasElement, filename: string): void {
  * and generates a crisp multi-page A4 landscape PDF file on click (works reliably inside
  * sandboxed iframes where window.print() is blocked, as well as on desktop & mobile browsers).
  */
-export function printReportsAsPdf(ctx: ExportContext): void {
+export function printReportsAsPdf(ctx: ExportContext, forcedLang?: AppLanguage): void {
+  if (!forcedLang) {
+    void chooseExportLanguage({
+      ar: 'طباعة / حفظ التقرير (PDF)',
+      en: 'Print / Save Report (PDF)',
+    }).then((chosen) => {
+      if (chosen) printReportsAsPdf(ctx, chosen);
+    });
+    return;
+  }
+
   removeExistingPrintOverlay();
 
-  const lang = getCurrentLanguage();
+  const lang = forcedLang;
   const isEn = lang === 'en';
   const dir = isEn ? 'ltr' : 'rtl';
   const b = (ar: string, en: string) => tx(lang, ar, en);
@@ -570,7 +782,14 @@ export function printReportsAsPdf(ctx: ExportContext): void {
   const textAlign = isEn ? 'left' : 'right';
   const numAlign = isEn ? 'right' : 'left';
 
-  const ledger = getLedgerForExport(ctx);
+  const localizedCtx: ExportContext = {
+    ...ctx,
+    title: localizeExportText(ctx.title, lang),
+    dateRangeLabel: localizeExportText(ctx.dateRangeLabel, lang),
+    branchLabel: localizeExportText(ctx.branchLabel, lang),
+  };
+
+  const ledger = getLedgerForExport(localizedCtx);
 
   const latestByBranch = new Map<string, DailyReport>();
   for (const r of ctx.reports) {
@@ -639,6 +858,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
         <div id="erizq-print-status" style="font-size:11px;color:#C6B697;margin-top:2px;">${b('جاهز للتحميل كملف PDF أو الطباعة المباشرة مع الشعار', 'Ready to download as PDF or print directly with logo')}</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        ${renderPrintLangSwitcherHtml(lang)}
         <button id="erizq-print-now-btn" type="button" style="cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:10px;padding:8px 18px;font-family:inherit;font-size:12px;font-weight:700;">
           ${b('طباعة / حفظ PDF', 'Save as PDF')}
         </button>
@@ -666,12 +886,12 @@ export function printReportsAsPdf(ctx: ExportContext): void {
           </div>
           <div>
             <div style="font-size:19px;font-weight:700;letter-spacing:0.03em;color:#EAE6DF;">EMAD RIZQ · عماد رزق</div>
-            <div style="font-size:12px;color:#C6B697;margin-top:3px;font-weight:600;">${escapeHtml(ctx.title)}</div>
+            <div style="font-size:12px;color:#C6B697;margin-top:3px;font-weight:600;">${escapeHtml(localizedCtx.title)}</div>
           </div>
         </div>
         <div style="text-align:${numAlign};font-size:11px;color:#EAE6DF;line-height:1.8;">
-          <div><strong>${b('الفترة:', 'Period:')}</strong> ${escapeHtml(ctx.dateRangeLabel)}</div>
-          <div><strong>${b('الفرع:', 'Branch:')}</strong> ${escapeHtml(ctx.branchLabel)}</div>
+          <div><strong>${b('الفترة:', 'Period:')}</strong> ${escapeHtml(localizedCtx.dateRangeLabel)}</div>
+          <div><strong>${b('الفرع:', 'Branch:')}</strong> ${escapeHtml(localizedCtx.branchLabel)}</div>
           <div><strong>${b('تاريخ الإصدار:', 'Issued:')}</strong> ${escapeHtml(issuedAt)}</div>
         </div>
       </div>
@@ -846,7 +1066,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
         });
       } catch {
         renderedCanvas = await renderFallbackReportCanvas(
-          ctx,
+          localizedCtx,
           ledger,
           totals,
           issuedAt,
@@ -855,7 +1075,7 @@ export function printReportsAsPdf(ctx: ExportContext): void {
         );
       }
 
-      const filename = `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`;
+      const filename = `ERIZQ-Report-${getRiyadhTodayIso()}-${lang.toUpperCase()}.pdf`;
       saveCanvasAsPdf(renderedCanvas, filename);
 
       if (statusEl) {
@@ -870,14 +1090,14 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       try {
         const logoDataUrl = await getInlineLogoDataUrl();
         const fallbackCanvas = await renderFallbackReportCanvas(
-          ctx,
+          localizedCtx,
           ledger,
           totals,
           issuedAt,
           logoDataUrl,
           lang,
         );
-        saveCanvasAsPdf(fallbackCanvas, `ERIZQ-Report-${getRiyadhTodayIso()}.pdf`);
+        saveCanvasAsPdf(fallbackCanvas, `ERIZQ-Report-${getRiyadhTodayIso()}-${lang.toUpperCase()}.pdf`);
         if (statusEl) {
           statusEl.textContent = b(
             'تم تحميل ملف PDF بنجاح — يمكنك فتحه وطباعته مباشرة.',
@@ -932,6 +1152,21 @@ export function printReportsAsPdf(ctx: ExportContext): void {
       }
     }, 150);
   };
+
+  const langArBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-ar');
+  const langEnBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-en');
+  langArBtn?.addEventListener('click', () => {
+    if (lang !== 'ar') {
+      window.removeEventListener('keydown', onKeyDown);
+      printReportsAsPdf(ctx, 'ar');
+    }
+  });
+  langEnBtn?.addEventListener('click', () => {
+    if (lang !== 'en') {
+      window.removeEventListener('keydown', onKeyDown);
+      printReportsAsPdf(ctx, 'en');
+    }
+  });
 
   printNowBtn?.addEventListener('click', () => {
     void generateAndDownloadPdf();
@@ -1009,10 +1244,23 @@ function formatGrowthBadgeText(
  * (تقرير الإغلاق المالي الشهري) with opening/closing cash carryovers, branch targets,
  * MoM comparison, and executive sign-off blocks.
  */
-export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
+export function printMonthlyClosingPdf(
+  ctx: MonthlyClosingContext,
+  forcedLang?: AppLanguage,
+): void {
+  if (!forcedLang) {
+    void chooseExportLanguage({
+      ar: 'تقرير الإغلاق الشهري (PDF)',
+      en: 'Monthly Closing Report (PDF)',
+    }).then((chosen) => {
+      if (chosen) printMonthlyClosingPdf(ctx, chosen);
+    });
+    return;
+  }
+
   removeExistingPrintOverlay();
 
-  const lang = getCurrentLanguage();
+  const lang = forcedLang;
   const isEn = lang === 'en';
   const dir = isEn ? 'ltr' : 'rtl';
   const b = (ar: string, en: string) => tx(lang, ar, en);
@@ -1021,6 +1269,10 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
     : "'IBM Plex Sans Arabic',Arial,sans-serif";
   const textAlign = isEn ? 'left' : 'right';
   const numAlign = isEn ? 'right' : 'left';
+
+  const localizedMonthLabel = localizeExportText(ctx.monthLabel, lang);
+  const localizedPrevMonthLabel = localizeExportText(ctx.prevMonthLabel, lang);
+  const localizedBranchScope = localizeExportText(ctx.branchScopeLabel, lang);
 
   const logoPrimarySrc = `${window.location.origin}/logo.png`;
   const issuedAt = formatRiyadhDateTime(new Date(), lang);
@@ -1105,10 +1357,11 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
   overlay.innerHTML = `
     <div class="no-print" style="max-width:1040px;margin:0 auto 12px auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111111;color:#EAE6DF;padding:12px 18px;border-radius:14px;border:1px solid rgba(198,182,151,0.3);">
       <div>
-        <div style="font-size:13px;font-weight:700;">${b('تقرير الإغلاق المالي الشهري (للمحاسب)', 'Monthly Financial Closing Report (Accountant)')} · ${escapeHtml(ctx.monthLabel)}</div>
+        <div style="font-size:13px;font-weight:700;">${b('تقرير الإغلاق المالي الشهري (للمحاسب)', 'Monthly Financial Closing Report (Accountant)')} · ${escapeHtml(localizedMonthLabel)}</div>
         <div id="erizq-print-status" style="font-size:11px;color:#C6B697;margin-top:2px;">${b('جاهز للتحميل كملف PDF رسمي أو الطباعة المباشرة', 'Ready to download as official PDF or print directly')}</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        ${renderPrintLangSwitcherHtml(lang)}
         <button id="erizq-print-now-btn" type="button" style="cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:10px;padding:8px 18px;font-family:inherit;font-size:12px;font-weight:700;">
           ${b('حفظ كملف PDF', 'Save as PDF')}
         </button>
@@ -1136,12 +1389,12 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
           </div>
           <div>
             <div style="font-size:19px;font-weight:700;letter-spacing:0.03em;color:#EAE6DF;">EMAD RIZQ · عماد رزق</div>
-            <div style="font-size:13px;color:#C6B697;margin-top:3px;font-weight:700;">${b('تقرير الإغلاق المالي الشهري', 'Monthly Financial Closing Report')} — ${escapeHtml(ctx.monthLabel)}</div>
+            <div style="font-size:13px;color:#C6B697;margin-top:3px;font-weight:700;">${b('تقرير الإغلاق المالي الشهري', 'Monthly Financial Closing Report')} — ${escapeHtml(localizedMonthLabel)}</div>
           </div>
         </div>
         <div style="text-align:${numAlign};font-size:11px;color:#EAE6DF;line-height:1.85;">
           <div><strong>${b('رقم المرجع:', 'Reference:')}</strong> <span style="font-family:'IBM Plex Mono',monospace;">${escapeHtml(refCode)}</span></div>
-          <div><strong>${b('النطاق:', 'Scope:')}</strong> ${escapeHtml(ctx.branchScopeLabel)}</div>
+          <div><strong>${b('النطاق:', 'Scope:')}</strong> ${escapeHtml(localizedBranchScope)}</div>
           <div><strong>${b('تاريخ الإصدار:', 'Issued:')}</strong> ${escapeHtml(issuedAt)}</div>
         </div>
       </div>
@@ -1151,7 +1404,7 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
         <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
           <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">${b('إجمالي المبيعات', 'Total Sales')}</div>
           <div style="font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:left;font-size:12.5px;font-weight:700;color:#111111;">${formatSAR(ctx.totals.totalSalesHalalas / 100, true, lang)}</div>
-          <div style="font-size:9.5px;color:${salesGrowth.color};margin-top:3px;font-weight:600;">${salesGrowth.text} ${b('عن', 'vs')} ${escapeHtml(ctx.prevMonthLabel)}</div>
+          <div style="font-size:9.5px;color:${salesGrowth.color};margin-top:3px;font-weight:600;">${salesGrowth.text} ${b('عن', 'vs')} ${escapeHtml(localizedPrevMonthLabel)}</div>
         </div>
         <div style="border:1px solid #E6E3DC;border-radius:10px;padding:10px 12px;background:#F6F5F2;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
           <div style="font-size:10px;color:#6E6A63;margin-bottom:4px;">${b('إجمالي الكاش', 'Total Cash')}</div>
@@ -1222,13 +1475,13 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
 
       <!-- Month-over-Month Comparison Table -->
       <div style="margin-bottom:24px;">
-        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">${b(`ثانياً: مقارنة الأداء مع الشهر السابق (${escapeHtml(ctx.monthLabel)} مقابل ${escapeHtml(ctx.prevMonthLabel)})`, `2. Month-over-Month Comparison (${escapeHtml(ctx.monthLabel)} vs ${escapeHtml(ctx.prevMonthLabel)})`)}</div>
+        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">${b(`ثانياً: مقارنة الأداء مع الشهر السابق (${escapeHtml(localizedMonthLabel)} مقابل ${escapeHtml(localizedPrevMonthLabel)})`, `2. Month-over-Month Comparison (${escapeHtml(localizedMonthLabel)} vs ${escapeHtml(localizedPrevMonthLabel)})`)}</div>
         <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
           <thead>
             <tr style="background:#F6F5F2;color:#6E6A63;border-top:1px solid #E6E3DC;border-bottom:1px solid #E6E3DC;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
               <th style="padding:7px 8px;text-align:${textAlign};font-weight:600;">${b('البند المالي', 'Financial Item')}</th>
-              <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${escapeHtml(ctx.monthLabel)}</th>
-              <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${escapeHtml(ctx.prevMonthLabel)}</th>
+              <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${escapeHtml(localizedMonthLabel)}</th>
+              <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${escapeHtml(localizedPrevMonthLabel)}</th>
               <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${b('الفرق (ر.س)', 'Variance (SAR)')}</th>
               <th style="padding:7px 8px;text-align:${numAlign};font-weight:600;">${b('نسبة التغير', 'Change %')}</th>
             </tr>
@@ -1352,7 +1605,7 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
         skipFonts: true,
       });
 
-      saveCanvasAsPdf(renderedCanvas, `ERIZQ-Monthly-Closing-${ctx.monthKey}.pdf`);
+      saveCanvasAsPdf(renderedCanvas, `ERIZQ-Monthly-Closing-${ctx.monthKey}-${lang.toUpperCase()}.pdf`);
 
       if (statusEl) {
         statusEl.textContent =
@@ -1406,6 +1659,21 @@ export function printMonthlyClosingPdf(ctx: MonthlyClosingContext): void {
       }
     }, 150);
   };
+
+  const langArBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-ar');
+  const langEnBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-en');
+  langArBtn?.addEventListener('click', () => {
+    if (lang !== 'ar') {
+      window.removeEventListener('keydown', onKeyDown);
+      printMonthlyClosingPdf(ctx, 'ar');
+    }
+  });
+  langEnBtn?.addEventListener('click', () => {
+    if (lang !== 'en') {
+      window.removeEventListener('keydown', onKeyDown);
+      printMonthlyClosingPdf(ctx, 'en');
+    }
+  });
 
   printNowBtn?.addEventListener('click', () => {
     void generateAndDownloadPdf();
@@ -1469,8 +1737,18 @@ export interface VatReportExportContext {
   };
 }
 
-export function exportVatReportCsv(ctx: VatReportExportContext): void {
-  const lang = getCurrentLanguage();
+export async function exportVatReportCsv(
+  ctx: VatReportExportContext,
+  forcedLang?: AppLanguage,
+): Promise<boolean> {
+  const lang =
+    forcedLang ??
+    (await chooseExportLanguage({
+      ar: 'تصدير تقرير ضريبة القيمة المضافة (CSV)',
+      en: 'Export VAT Report (CSV)',
+    }));
+  if (!lang) return false;
+
   const b = (ar: string, en: string) => tx(lang, ar, en);
 
   const headers = [
@@ -1532,7 +1810,8 @@ export function exportVatReportCsv(ctx: VatReportExportContext): void {
   const content =
     '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-  triggerDownload(blob, `ERIZQ-VAT-${ctx.periodKey}.csv`);
+  triggerDownload(blob, `ERIZQ-VAT-${ctx.periodKey}-${lang.toUpperCase()}.csv`);
+  return true;
 }
 
 /**
@@ -1540,10 +1819,23 @@ export function exportVatReportCsv(ctx: VatReportExportContext): void {
  * with EMAD RIZQ identity, optional 15-digit Tax Number, per-branch & per-month VAT tables,
  * and executive accountant sign-off blocks.
  */
-export function printVatReportPdf(ctx: VatReportExportContext): void {
+export function printVatReportPdf(
+  ctx: VatReportExportContext,
+  forcedLang?: AppLanguage,
+): void {
+  if (!forcedLang) {
+    void chooseExportLanguage({
+      ar: 'تقرير ضريبة القيمة المضافة (PDF)',
+      en: 'VAT Report (PDF)',
+    }).then((chosen) => {
+      if (chosen) printVatReportPdf(ctx, chosen);
+    });
+    return;
+  }
+
   removeExistingPrintOverlay();
 
-  const lang = getCurrentLanguage();
+  const lang = forcedLang;
   const isEn = lang === 'en';
   const dir = isEn ? 'ltr' : 'rtl';
   const b = (ar: string, en: string) => tx(lang, ar, en);
@@ -1552,6 +1844,11 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
     : "'IBM Plex Sans Arabic',Arial,sans-serif";
   const textAlign = isEn ? 'left' : 'right';
   const numAlign = isEn ? 'right' : 'left';
+
+  const localizedPeriodLabel = localizeExportText(ctx.periodLabel, lang);
+  const localizedPeriodType = localizeExportText(ctx.periodTypeLabel, lang);
+  const localizedDateRange = localizeExportText(ctx.dateRangeLabel, lang);
+  const localizedBranchScope = localizeExportText(ctx.branchScopeLabel, lang);
 
   const logoPrimarySrc = `${window.location.origin}/logo.png`;
   const issuedAt = formatRiyadhDateTime(new Date(), lang);
@@ -1614,7 +1911,7 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
               .map(
                 (m) => `
               <tr style="border-bottom:1px solid #E6E3DC;">
-                <td style="padding:7px 8px;font-weight:600;color:#161513;text-align:${textAlign};">${escapeHtml(m.monthLabel)}</td>
+                <td style="padding:7px 8px;font-weight:600;color:#161513;text-align:${textAlign};">${escapeHtml(localizeExportText(m.monthLabel, lang))}</td>
                 <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;text-align:center;color:#6E6A63;">${m.reportCount}</td>
                 <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:${numAlign};">${formatSAR(m.grossSalesHalalas / 100, true, lang)}</td>
                 <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;direction:ltr;text-align:${numAlign};">${formatSAR(m.taxableBaseHalalas / 100, true, lang)}</td>
@@ -1638,10 +1935,11 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
   overlay.innerHTML = `
     <div class="no-print" style="max-width:1040px;margin:0 auto 12px auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111111;color:#EAE6DF;padding:12px 18px;border-radius:14px;border:1px solid rgba(198,182,151,0.3);">
       <div>
-        <div style="font-size:13px;font-weight:700;">${b(`تقرير ضريبة القيمة المضافة (${ctx.vatRatePercent}%)`, `VAT Report (${ctx.vatRatePercent}%)`)} · ${escapeHtml(ctx.periodLabel)}</div>
+        <div style="font-size:13px;font-weight:700;">${b(`تقرير ضريبة القيمة المضافة (${ctx.vatRatePercent}%)`, `VAT Report (${ctx.vatRatePercent}%)`)} · ${escapeHtml(localizedPeriodLabel)}</div>
         <div id="erizq-print-status" style="font-size:11px;color:#C6B697;margin-top:2px;">${b('ملخص جاهز للمحاسب وللإقرار الضريبي — متاح للحفظ كملف PDF أو الطباعة', 'Tax-ready summary for your accountant — available as PDF or direct print')}</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        ${renderPrintLangSwitcherHtml(lang)}
         <button id="erizq-print-now-btn" type="button" style="cursor:pointer;background:#C6B697;color:#111111;border:none;border-radius:10px;padding:8px 18px;font-family:inherit;font-size:12px;font-weight:700;">
           ${b('حفظ كملف PDF', 'Save as PDF')}
         </button>
@@ -1663,13 +1961,13 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
           </div>
           <div>
             <div style="font-size:18px;font-weight:700;color:#EAE6DF;">EMAD RIZQ · عماد رزق</div>
-            <div style="font-size:13px;color:#C6B697;margin-top:3px;font-weight:700;">${b(`ملخص إقرار ضريبة القيمة المضافة (VAT ${ctx.vatRatePercent}%)`, `VAT Declaration Summary (VAT ${ctx.vatRatePercent}%)`)} — ${escapeHtml(ctx.periodTypeLabel)}</div>
+            <div style="font-size:13px;color:#C6B697;margin-top:3px;font-weight:700;">${b(`ملخص إقرار ضريبة القيمة المضافة (VAT ${ctx.vatRatePercent}%)`, `VAT Declaration Summary (VAT ${ctx.vatRatePercent}%)`)} — ${escapeHtml(localizedPeriodType)}</div>
             <div style="font-size:10px;color:#A8A298;margin-top:2px;">${escapeHtml(basisLabel)}</div>
           </div>
         </div>
         <div style="text-align:${numAlign};font-size:11px;color:#EAE6DF;line-height:1.8;">
-          <div><strong>${b('الفترة الضريبية:', 'Tax Period:')}</strong> ${escapeHtml(ctx.periodLabel)}</div>
-          <div><strong>${b('النطاق:', 'Scope:')}</strong> ${escapeHtml(ctx.branchScopeLabel)}</div>
+          <div><strong>${b('الفترة الضريبية:', 'Tax Period:')}</strong> ${escapeHtml(localizedPeriodLabel)}</div>
+          <div><strong>${b('النطاق:', 'Scope:')}</strong> ${escapeHtml(localizedBranchScope)}</div>
           ${ctx.taxNumber ? `<div><strong>${b('الرقم الضريبي:', 'VAT Number:')}</strong> <span style="font-family:'IBM Plex Mono',monospace;direction:ltr;display:inline-block;">${escapeHtml(ctx.taxNumber)}</span></div>` : ''}
           <div><strong>${b('المرجع:', 'Ref:')}</strong> <span style="font-family:'IBM Plex Mono',monospace;">${escapeHtml(refCode)}</span> · ${escapeHtml(issuedAt)}</div>
         </div>
@@ -1703,7 +2001,7 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
 
       <!-- Per-Branch VAT Summary Table -->
       <div style="margin-bottom:20px;">
-        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">${b('تفصيل ضريبة القيمة المضافة حسب الفروع', 'VAT Breakdown by Branch')} (${escapeHtml(ctx.dateRangeLabel)})</div>
+        <div style="font-size:12px;font-weight:700;color:#111111;margin-bottom:8px;">${b('تفصيل ضريبة القيمة المضافة حسب الفروع', 'VAT Breakdown by Branch')} (${escapeHtml(localizedDateRange)})</div>
         <table style="width:100%;border-collapse:collapse;font-size:10px;">
           <thead>
             <tr style="background:#262421;color:#ffffff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
@@ -1852,7 +2150,7 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
         skipFonts: true,
       });
 
-      saveCanvasAsPdf(renderedCanvas, `ERIZQ-VAT-${ctx.periodKey}.pdf`);
+      saveCanvasAsPdf(renderedCanvas, `ERIZQ-VAT-${ctx.periodKey}-${lang.toUpperCase()}.pdf`);
 
       if (statusEl) {
         statusEl.textContent =
@@ -1906,6 +2204,21 @@ export function printVatReportPdf(ctx: VatReportExportContext): void {
       }
     }, 150);
   };
+
+  const langArBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-ar');
+  const langEnBtn = overlay.querySelector<HTMLButtonElement>('#erizq-print-lang-en');
+  langArBtn?.addEventListener('click', () => {
+    if (lang !== 'ar') {
+      window.removeEventListener('keydown', onKeyDown);
+      printVatReportPdf(ctx, 'ar');
+    }
+  });
+  langEnBtn?.addEventListener('click', () => {
+    if (lang !== 'en') {
+      window.removeEventListener('keydown', onKeyDown);
+      printVatReportPdf(ctx, 'en');
+    }
+  });
 
   printNowBtn?.addEventListener('click', () => {
     void generateAndDownloadPdf();

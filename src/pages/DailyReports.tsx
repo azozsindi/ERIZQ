@@ -179,8 +179,10 @@ export function DailyReports() {
   const handleExcel = async () => {
     setExporting(true);
     try {
-      await exportReportsToExcel(exportMeta);
-      notify('success', bi('تم تصدير التقارير إلى Excel (.xlsx)', 'Exported reports to Excel (.xlsx)'));
+      const ok = await exportReportsToExcel(exportMeta);
+      if (ok) {
+        notify('success', bi('تم تصدير التقارير إلى Excel (.xlsx)', 'Exported reports to Excel (.xlsx)'));
+      }
     } catch (err) {
       notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
     } finally {
@@ -191,8 +193,10 @@ export function DailyReports() {
   const handleCsv = async () => {
     setExporting(true);
     try {
-      await exportReportsToCsv(exportMeta);
-      notify('success', bi('تم تصدير التقارير إلى CSV', 'Exported reports to CSV'));
+      const ok = await exportReportsToCsv(exportMeta);
+      if (ok) {
+        notify('success', bi('تم تصدير التقارير إلى CSV', 'Exported reports to CSV'));
+      }
     } catch (err) {
       notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
     } finally {
@@ -473,7 +477,9 @@ export function DailyReports() {
                     >
                       {bi('عرض', 'View')}
                     </Link>
-                    {(profile?.role === 'admin' || r.status !== 'pending_approval') && (
+                    {(profile?.role === 'admin' ||
+                      r.status === 'submitted' ||
+                      r.status === 'needs_amendment') && (
                       <Link
                         to={`/reports/${r.reportId}?edit=1`}
                         className="inline-flex min-h-[36px] items-center rounded-lg bg-[#8F7748] px-3 py-1.5 text-xs font-semibold text-white"
@@ -597,7 +603,9 @@ export function DailyReports() {
                           >
                             {bi('عرض', 'View')}
                           </Link>
-                          {(profile?.role === 'admin' || r.status !== 'pending_approval') && (
+                          {(profile?.role === 'admin' ||
+                            r.status === 'submitted' ||
+                            r.status === 'needs_amendment') && (
                             <Link
                               to={`/reports/${r.reportId}?edit=1`}
                               className="font-semibold text-[#8F7748] hover:underline"

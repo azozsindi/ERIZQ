@@ -90,6 +90,13 @@ const STATUS_LABELS_AR: Record<string, string> = {
   needs_amendment: 'يحتاج إلى تعديل',
 };
 
+const STATUS_LABELS_EN: Record<string, string> = {
+  submitted: 'Submitted',
+  approved: 'Approved',
+  pending_approval: 'Pending Approval',
+  needs_amendment: 'Needs Amendment',
+};
+
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function rateLimiter(maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -732,45 +739,54 @@ async function startServer() {
   // Branded ExcelJS Export (.xlsx)
   app.post('/api/exports/excel', rateLimiter(30, 60_000), requireFirebaseAuth, async (req, res) => {
     try {
-      const {
-        title = 'تقرير المبيعات اليومية - ERIZQ',
-        dateRangeLabel = 'جميع الفترات',
-        branchLabel = 'جميع الفروع',
-        reports = [],
-      } = req.body as {
+      const body = req.body as {
         title?: string;
         dateRangeLabel?: string;
         branchLabel?: string;
         reports?: ExportReportRow[];
+        lang?: 'ar' | 'en';
       };
+      const isEn = body.lang === 'en';
+      const title = body.title || (isEn ? 'Daily Sales Report - ERIZQ' : 'تقرير المبيعات اليومية - ERIZQ');
+      const dateRangeLabel = body.dateRangeLabel || (isEn ? 'All Periods' : 'جميع الفترات');
+      const branchLabel = body.branchLabel || (isEn ? 'All Branches' : 'جميع الفروع');
+      const reports = body.reports || [];
 
       if (!Array.isArray(reports) || reports.length > 5000) {
-        res.status(400).json({ error: 'بيانات التصدير غير صالحة.' });
+        res.status(400).json({ error: isEn ? 'Invalid export data.' : 'بيانات التصدير غير صالحة.' });
         return;
       }
+
+      const statusMap = isEn ? STATUS_LABELS_EN : STATUS_LABELS_AR;
+      const textAlign: 'left' | 'right' = isEn ? 'left' : 'right';
+      const numAlign: 'left' | 'right' = isEn ? 'right' : 'left';
 
       const workbook = new ExcelJS.Workbook();
       workbook.creator = 'ERIZQ Daily Sales System';
       workbook.created = new Date();
 
-      const sheet = workbook.addWorksheet('تقارير المبيعات', {
-        views: [{ rightToLeft: true, state: 'frozen', ySplit: 5 }],
+      const sheet = workbook.addWorksheet(isEn ? 'Sales Reports' : 'تقارير المبيعات', {
+        views: [{ rightToLeft: !isEn, state: 'frozen', ySplit: 5 }],
       });
 
       sheet.mergeCells('A1:N1');
       const titleCell = sheet.getCell('A1');
-      titleCell.value = `EMAD RIZQ · عماد رزق — ${String(title).slice(0, 120)}`;
+      titleCell.value = isEn
+        ? `EMAD RIZQ · ERIZQ — ${String(title).slice(0, 120)}`
+        : `EMAD RIZQ · عماد رزق — ${String(title).slice(0, 120)}`;
       titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFEAE6DF' } };
       titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF111111' } };
-      titleCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
+      titleCell.alignment = { vertical: 'middle', horizontal: textAlign, indent: 1 };
       sheet.getRow(1).height = 36;
 
       sheet.mergeCells('A2:N2');
       const metaCell = sheet.getCell('A2');
-      metaCell.value = `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار: ${getRiyadhTimestampFormatted()}`;
+      metaCell.value = isEn
+        ? `Period: ${String(dateRangeLabel).slice(0, 80)}   |   Branch: ${String(branchLabel).slice(0, 80)}   |   Issued: ${getRiyadhTimestampFormatted()}`
+        : `الفترة: ${String(dateRangeLabel).slice(0, 80)}   |   الفرع: ${String(branchLabel).slice(0, 80)}   |   تاريخ الإصدار: ${getRiyadhTimestampFormatted()}`;
       metaCell.font = { name: 'Arial', size: 10, color: { argb: 'FF161513' } };
       metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F5F2' } };
-      metaCell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
+      metaCell.alignment = { vertical: 'middle', horizontal: textAlign, indent: 1 };
       sheet.getRow(2).height = 24;
 
       sheet.mergeCells('A3:N3');
@@ -778,22 +794,39 @@ async function startServer() {
       sheet.getRow(3).height = 4;
       sheet.getRow(4).height = 10;
 
-      const headers = [
-        'رقم التقرير',
-        'التاريخ',
-        'الفرع',
-        'مبيعات الكاش (ر.س)',
-        'مبيعات الشبكة (ر.س)',
-        'إجمالي المبيعات (ر.س)',
-        'المصروفات (ر.س)',
-        'صافي المبيعات (ر.س)',
-        'كاش اليوم السابق (ر.س)',
-        'المطلوب للإيداع (ر.س)',
-        'الإيداع الفعلي (ر.س)',
-        'المرحّل لليوم التالي (ر.س)',
-        'الحالة',
-        'ملاحظات',
-      ];
+      const headers = isEn
+        ? [
+            'Report ID',
+            'Date',
+            'Branch',
+            'Cash Sales (SAR)',
+            'Card Sales (SAR)',
+            'Total Sales (SAR)',
+            'Expenses (SAR)',
+            'Net Sales (SAR)',
+            'Previous Cash (SAR)',
+            'Required Deposit (SAR)',
+            'Actual Deposit (SAR)',
+            'Carried Over (SAR)',
+            'Status',
+            'Notes',
+          ]
+        : [
+            'رقم التقرير',
+            'التاريخ',
+            'الفرع',
+            'مبيعات الكاش (ر.س)',
+            'مبيعات الشبكة (ر.س)',
+            'إجمالي المبيعات (ر.س)',
+            'المصروفات (ر.س)',
+            'صافي المبيعات (ر.س)',
+            'كاش اليوم السابق (ر.س)',
+            'المطلوب للإيداع (ر.س)',
+            'الإيداع الفعلي (ر.س)',
+            'المرحّل لليوم التالي (ر.س)',
+            'الحالة',
+            'ملاحظات',
+          ];
       const headerRow = sheet.getRow(5);
       headerRow.values = headers;
       headerRow.height = 28;
@@ -841,7 +874,7 @@ async function startServer() {
           cash / 100, card / 100, total / 100,
           expenses / 100, net / 100, prevCarry / 100, requiredDeposit / 100,
           deposit / 100, carriedOver / 100,
-          STATUS_LABELS_AR[r.status] || String(r.status || ''), String(r.notes || ''),
+          statusMap[r.status] || String(r.status || ''), String(r.notes || ''),
         ]);
         row.height = 22;
         row.eachCell((cell, colNum) => {
@@ -850,15 +883,15 @@ async function startServer() {
           cell.border = { bottom: { style: 'thin', color: { argb: 'FFE6E3DC' } } };
           if (colNum >= 4 && colNum <= 12) {
             cell.numFmt = '#,##0.00';
-            cell.alignment = { vertical: 'middle', horizontal: 'left' };
+            cell.alignment = { vertical: 'middle', horizontal: numAlign };
           } else {
-            cell.alignment = { vertical: 'middle', horizontal: 'right' };
+            cell.alignment = { vertical: 'middle', horizontal: textAlign };
           }
         });
       });
 
       const totalRow = sheet.addRow([
-        `الإجمالي (${reports.length} تقرير)`, '', '',
+        isEn ? `Total (${reports.length} reports)` : `الإجمالي (${reports.length} تقرير)`, '', '',
         sumCash / 100, sumCard / 100, sumTotal / 100,
         sumExpenses / 100, sumNet / 100, '—', '—', sumDeposit / 100, '—', '', '',
       ]);
@@ -872,9 +905,9 @@ async function startServer() {
         };
         if (colNum >= 4 && colNum <= 12 && typeof cell.value === 'number') {
           cell.numFmt = '#,##0.00';
-          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+          cell.alignment = { vertical: 'middle', horizontal: numAlign };
         } else {
-          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          cell.alignment = { vertical: 'middle', horizontal: textAlign };
         }
       });
 
@@ -883,27 +916,39 @@ async function startServer() {
       res.setHeader('Content-Disposition', `attachment; filename="ERIZQ-Sales-${getRiyadhTodayIso()}.xlsx"`);
       res.send(Buffer.from(buffer));
     } catch {
-      res.status(500).json({ error: 'تعذر إنشاء ملف Excel.' });
+      const isEn = (req.body as { lang?: string } | undefined)?.lang === 'en';
+      res.status(500).json({ error: isEn ? 'Could not generate Excel file.' : 'تعذر إنشاء ملف Excel.' });
     }
   });
 
   // CSV Export (UTF-8 BOM + Formula Neutralization)
   app.post('/api/exports/csv', rateLimiter(30, 60_000), requireFirebaseAuth, (req, res) => {
     try {
-      const { reports = [] } = req.body as { reports?: ExportReportRow[] };
+      const { reports = [], lang } = req.body as { reports?: ExportReportRow[]; lang?: 'ar' | 'en' };
+      const isEn = lang === 'en';
       if (!Array.isArray(reports) || reports.length > 5000) {
-        res.status(400).json({ error: 'بيانات التصدير غير صالحة.' });
+        res.status(400).json({ error: isEn ? 'Invalid export data.' : 'بيانات التصدير غير صالحة.' });
         return;
       }
 
-      const headers = [
-        'رقم التقرير', 'التاريخ', 'الفرع',
-        'الكاش (ر.س)', 'الشبكة (ر.س)', 'إجمالي المبيعات (ر.س)',
-        'المصروفات (ر.س)', 'صافي المبيعات (ر.س)',
-        'كاش اليوم السابق (ر.س)', 'المطلوب للإيداع (ر.س)',
-        'الإيداع الفعلي (ر.س)', 'المرحّل لليوم التالي (ر.س)',
-        'الحالة', 'ملاحظات',
-      ];
+      const statusMap = isEn ? STATUS_LABELS_EN : STATUS_LABELS_AR;
+      const headers = isEn
+        ? [
+            'Report ID', 'Date', 'Branch',
+            'Cash (SAR)', 'Card (SAR)', 'Total Sales (SAR)',
+            'Expenses (SAR)', 'Net Sales (SAR)',
+            'Previous Cash (SAR)', 'Required Deposit (SAR)',
+            'Actual Deposit (SAR)', 'Carried Over (SAR)',
+            'Status', 'Notes',
+          ]
+        : [
+            'رقم التقرير', 'التاريخ', 'الفرع',
+            'الكاش (ر.س)', 'الشبكة (ر.س)', 'إجمالي المبيعات (ر.س)',
+            'المصروفات (ر.س)', 'صافي المبيعات (ر.س)',
+            'كاش اليوم السابق (ر.س)', 'المطلوب للإيداع (ر.س)',
+            'الإيداع الفعلي (ر.س)', 'المرحّل لليوم التالي (ر.س)',
+            'الحالة', 'ملاحظات',
+          ];
       const lines = [headers.map(escapeCsvCell).join(',')];
       for (const r of reports) {
         const cash = Math.round(Number(r.cash || 0) * 100);
@@ -931,7 +976,7 @@ async function startServer() {
             (expenses / 100).toFixed(2), (net / 100).toFixed(2),
             (prevCarry / 100).toFixed(2), (requiredDeposit / 100).toFixed(2),
             (deposit / 100).toFixed(2), (carriedOver / 100).toFixed(2),
-            STATUS_LABELS_AR[r.status] || r.status, r.notes || '',
+            statusMap[r.status] || r.status, r.notes || '',
           ]
             .map(escapeCsvCell)
             .join(','),
@@ -942,7 +987,8 @@ async function startServer() {
       res.setHeader('Content-Disposition', `attachment; filename="ERIZQ-Sales-${getRiyadhTodayIso()}.csv"`);
       res.send(`\uFEFF${lines.join('\r\n')}`);
     } catch {
-      res.status(500).json({ error: 'تعذر إنشاء ملف CSV.' });
+      const isEn = (req.body as { lang?: string } | undefined)?.lang === 'en';
+      res.status(500).json({ error: isEn ? 'Could not generate CSV file.' : 'تعذر إنشاء ملف CSV.' });
     }
   });
 

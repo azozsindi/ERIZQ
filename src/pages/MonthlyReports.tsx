@@ -524,8 +524,10 @@ export function MonthlyReports() {
             onClick={async () => {
               setExporting(true);
               try {
-                await exportReportsToExcel(exportPayload);
-                notify('success', bi('تم تصدير التقرير الشهري إلى Excel', 'Monthly report exported to Excel'));
+                const ok = await exportReportsToExcel(exportPayload);
+                if (ok) {
+                  notify('success', bi('تم تصدير التقرير الشهري إلى Excel', 'Monthly report exported to Excel'));
+                }
               } catch (err) {
                 notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
               } finally {
@@ -544,8 +546,10 @@ export function MonthlyReports() {
             onClick={async () => {
               setExporting(true);
               try {
-                await exportReportsToCsv(exportPayload);
-                notify('success', bi('تم تصدير التقرير الشهري إلى CSV', 'Monthly report exported to CSV'));
+                const ok = await exportReportsToCsv(exportPayload);
+                if (ok) {
+                  notify('success', bi('تم تصدير التقرير الشهري إلى CSV', 'Monthly report exported to CSV'));
+                }
               } catch (err) {
                 notify('error', bi('فشل التصدير', 'Export failed'), parseArabicError(err));
               } finally {

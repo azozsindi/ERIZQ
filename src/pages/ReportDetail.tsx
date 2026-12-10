@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Edit3,
   History,
+  Lock,
   Printer,
   Trash2,
   XCircle,
@@ -28,7 +29,6 @@ import {
   fetchBranchReportsForCarryover,
   fetchReportById,
   rejectPendingAmendment,
-  requestReportAmendment,
 } from '../services/reportService';
 import { AuditLog, DailyReport } from '../types/erizq';
 import {
@@ -188,13 +188,13 @@ export function ReportDetail() {
   const isBranchUser = profile?.role === 'branch' || profile?.role === 'employee';
   const canBranchDirectEdit =
     isBranchUser && (report.status === 'submitted' || report.status === 'needs_amendment');
-  const canBranchRequestAmend = isBranchUser && report.status === 'approved';
-  const canOpenEditor = isAdmin || canBranchDirectEdit || canBranchRequestAmend;
+  const isApprovedLockedForBranch = isBranchUser && report.status === 'approved';
+  const canOpenEditor = isAdmin || canBranchDirectEdit;
 
   const handleAmendSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile || busy) return;
-    if ((isAdmin || canBranchRequestAmend) && !reasonStr.trim()) {
+    if (!profile || busy || !canOpenEditor) return;
+    if (isAdmin && !reasonStr.trim()) {
       notify(
         'warning',
         bi('سبب التعديل مطلوب', 'Amendment reason is required'),
@@ -254,20 +254,6 @@ export function ReportDetail() {
           bi(
             'تم تحديث القيم المالية والاحتفاظ بالقيم الأصلية للمراجعة.',
             'Financial values updated while preserving original values for audit.',
-          ),
-        );
-      } else if (canBranchRequestAmend) {
-        await requestReportAmendment(
-          report,
-          { cash, card, expenses, deposit, notes: notesStr, reason: reasonStr },
-          profile,
-        );
-        notify(
-          'success',
-          bi('تم إرسال طلب التعديل للإدارة', 'Amendment request submitted to Admin'),
-          bi(
-            'سيتم إشعار مدير النظام لمراجعة الطلب واعتماده.',
-            'The system administrator will be notified to review and approve.',
           ),
         );
       }
@@ -418,9 +404,7 @@ export function ReportDetail() {
               <span>
                 {isAdmin
                   ? bi('تعديل معتمد للتقرير', 'Admin Amend Report')
-                  : canBranchDirectEdit
-                    ? bi('تعديل التقرير', 'Edit Report')
-                    : bi('طلب تعديل التقرير', 'Request Amendment')}
+                  : bi('تعديل التقرير', 'Edit Report')}
               </span>
             </button>
           )}
@@ -438,6 +422,24 @@ export function ReportDetail() {
           )}
         </div>
       </div>
+
+      {/* Approved Read-Only Lock Notice for Branch Users */}
+      {isApprovedLockedForBranch && (
+        <div className="flex items-start gap-3 rounded-xl border border-[#15803D]/25 bg-[#F4FBF6] px-4 py-3.5 text-xs text-[#161513]">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
+          <div>
+            <p className="font-semibold text-[#15803D]">
+              {bi('التقرير معتمد ومغلق للتعديل', 'Report Approved & Locked')}
+            </p>
+            <p className="mt-0.5 text-[#6E6A63]">
+              {bi(
+                'تم اعتماد هذا التقرير من قِبل الإدارة، ولا يُسمح بالتعديل عليه من الفرع. في حال الحاجة لأي تعديل يرجى التواصل مع الإدارة.',
+                'This report has been approved by Admin and cannot be edited by the branch. Only administrators can edit approved reports.',
+              )}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Pending Amendment Approval Panel (Admin Review) */}
       {report.status === 'pending_approval' && report.pendingAmendment && (
@@ -568,9 +570,7 @@ export function ReportDetail() {
             <h3 className="text-sm font-bold text-[#111111]">
               {isAdmin
                 ? bi('نموذج التعديل الإداري المعتمد', 'Official Admin Amendment Form')
-                : canBranchDirectEdit
-                  ? bi('تعديل بيانات التقرير اليومي', 'Edit Daily Report Figures')
-                  : bi('رفع طلب تعديل تقرير معتمد إلى الإدارة', 'Submit Amendment Request for Approved Report')}
+                : bi('تعديل بيانات التقرير اليومي', 'Edit Daily Report Figures')}
             </h3>
             <p className="mt-0.5 text-xs text-[#6E6A63]">
               {bi(
@@ -704,9 +704,7 @@ export function ReportDetail() {
                 ? bi('جاري الحفظ...', 'Saving...')
                 : isAdmin
                   ? bi('حفظ واعتماد التعديل', 'Save & Approve Amendment')
-                  : canBranchDirectEdit
-                    ? bi('حفظ التعديل', 'Save Changes')
-                    : bi('إرسال طلب التعديل', 'Submit Amendment Request')}
+                  : bi('حفظ التعديل', 'Save Changes')}
             </button>
           </div>
         </form>

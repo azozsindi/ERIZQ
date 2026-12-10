@@ -178,7 +178,7 @@ export function BranchHome() {
                   <span>{bi('عرض', 'View')}</span>
                   <ArrowIcon className="h-3.5 w-3.5" />
                 </Link>
-                {todayReport.status !== 'pending_approval' && (
+                {(todayReport.status === 'submitted' || todayReport.status === 'needs_amendment') && (
                   <Link
                     to={`/reports/${todayReport.reportId}?edit=1`}
                     className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#8F7748] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7A643B] whitespace-nowrap"
@@ -347,7 +347,7 @@ export function BranchHome() {
                     >
                       {bi('عرض', 'View')}
                     </Link>
-                    {rep.status !== 'pending_approval' && (
+                    {(rep.status === 'submitted' || rep.status === 'needs_amendment') && (
                       <Link
                         to={`/reports/${rep.reportId}?edit=1`}
                         className="rounded-lg bg-[#8F7748] px-3 py-1 text-[11px] font-semibold text-white"
@@ -422,7 +422,7 @@ export function BranchHome() {
                             <Link to={`/reports/${rep.reportId}`} className="font-semibold text-[#161513] hover:underline">
                               {bi('عرض', 'View')}
                             </Link>
-                            {rep.status !== 'pending_approval' && (
+                            {(rep.status === 'submitted' || rep.status === 'needs_amendment') && (
                               <Link
                                 to={`/reports/${rep.reportId}?edit=1`}
                                 className="font-semibold text-[#8F7748] hover:underline"

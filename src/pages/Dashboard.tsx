@@ -353,14 +353,16 @@ function AdminDashboard() {
   const handleExportExcel = async () => {
     setExporting(true);
     try {
-      await exportReportsToExcel({
+      const ok = await exportReportsToExcel({
         title: bi('ملخص لوحة التحكم — تقارير المبيعات اليومية', 'Dashboard Summary — Daily Sales Reports'),
         dateRangeLabel: bi(`${startDate} إلى ${endDate}`, `${startDate} to ${endDate}`),
         branchLabel: selectedBranchLabel,
         reports: filteredReports,
         allReports: reports,
       });
-      notify('success', bi('تم تصدير ملف Excel بنجاح', 'Excel file exported successfully'));
+      if (ok) {
+        notify('success', bi('تم تصدير ملف Excel بنجاح', 'Excel file exported successfully'));
+      }
     } catch (err) {
       notify('error', bi('فشل تصدير ملف Excel', 'Failed to export Excel'), parseArabicError(err));
     } finally {

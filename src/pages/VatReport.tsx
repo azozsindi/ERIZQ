@@ -377,9 +377,11 @@ export function VatReport() {
     printVatReportPdf(buildExportContext());
   };
 
-  const handleExportCsv = () => {
-    exportVatReportCsv(buildExportContext());
-    notify('success', bi('تم تصدير تقرير ضريبة القيمة المضافة (CSV)', 'VAT Report exported to CSV'));
+  const handleExportCsv = async () => {
+    const ok = await exportVatReportCsv(buildExportContext());
+    if (ok) {
+      notify('success', bi('تم تصدير تقرير ضريبة القيمة المضافة (CSV)', 'VAT Report exported to CSV'));
+    }
   };
 
   const yearOptions = useMemo(() => {
